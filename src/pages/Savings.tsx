@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { PiggyBank, Target, Sliders, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { PiggyBank, Target, Sliders, ChevronDown, ChevronUp, Sparkles, Calculator } from 'lucide-react';
 import { parseISO } from 'date-fns';
 
 import { useAppContext } from '../store/AppContext';
@@ -12,6 +12,7 @@ import SavingsHeader from '../components/savings/SavingsHeader';
 import GoalsGridView from '../components/savings/GoalsGridView';
 import CashPiggySection from '../components/savings/CashPiggySection';
 import SavingsSimulatorSection from '../components/savings/SavingsSimulatorSection';
+import SmartSavingsCalculator from '../components/savings/SmartSavingsCalculator';
 import AddGoalModal from '../components/savings/AddGoalModal';
 import QuickAllocateModal from '../components/savings/QuickAllocateModal';
 import toast from 'react-hot-toast';
@@ -33,8 +34,9 @@ export const SavingsPage = () => {
   // Tab State: 'goals' | 'piggy'
   const [activeTab, setActiveTab] = useState<'goals' | 'piggy'>('goals');
 
-  // Collapsible Simulator state
+  // Collapsible Simulator and Calculator state
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(true);
 
   // Modals state
   const [isAddGoalOpen, setIsAddGoalOpen] = useState(false);
@@ -187,6 +189,50 @@ export const SavingsPage = () => {
               className="border-t border-slate-100 dark:border-slate-800 p-4 pt-2 overflow-hidden"
             >
               <SavingsSimulatorSection />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Collapsible Smart Savings Calculator Section */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden transition-all">
+        <button
+          onClick={() => {
+            hapticFeedback('light');
+            setIsCalculatorOpen(!isCalculatorOpen);
+          }}
+          className="w-full p-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-all cursor-pointer text-right"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+              <Calculator size={16} />
+            </div>
+            <div>
+              <span className="text-xs font-black text-slate-900 dark:text-white block">
+                حاسبة الادخار الذكية للأهداف 🎯
+              </span>
+              <span className="text-[10px] text-slate-400 font-semibold">
+                احسب المبلغ الشهري اللازم اقتطاعه بدقة للوصول لأهدافك في موعدها المحدد
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 text-slate-400 text-xs font-bold">
+            <span className="text-[11px] hidden sm:inline">{isCalculatorOpen ? 'إخفاء الحاسبة' : 'فتح الحاسبة'}</span>
+            {isCalculatorOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </div>
+        </button>
+
+        <AnimatePresence>
+          {isCalculatorOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.25 }}
+              className="border-t border-slate-100 dark:border-slate-800 p-4 pt-2 overflow-hidden"
+            >
+              <SmartSavingsCalculator />
             </motion.div>
           )}
         </AnimatePresence>

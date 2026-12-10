@@ -10,17 +10,22 @@ import {
   Category, 
   SmartSavingChallenge,
   FinancialHealthAssessment,
-  AISavingPlan
+  AISavingPlan,
+  AISavingsTip
 } from "../types";
 import { safeStorage } from "../utils";
 
-const MODEL_NAME = "gemini-3.7-flash";
+const MODEL_NAME = "gemini-3.8-flash";
 
 const getApiKey = () => {
   if (typeof window !== 'undefined') {
-    return safeStorage.getItem('gemini_api_key') || process.env.GEMINI_API_KEY || '';
+    return safeStorage.getItem('gemini_api_key') || 
+           (window as any).__GEMINI_API_KEY__ || 
+           (typeof process !== 'undefined' && process.env?.GEMINI_API_KEY) || 
+           (typeof process !== 'undefined' && process.env?.API_KEY) || 
+           (import.meta as any).env?.VITE_GEMINI_API_KEY || '';
   }
-  return process.env.GEMINI_API_KEY || '';
+  return (typeof process !== 'undefined' && (process.env?.GEMINI_API_KEY || process.env?.API_KEY)) || '';
 };
 
 export const getFinancialAdvice = async (
@@ -653,4 +658,275 @@ const buildFallbackChallenge = (categoryTotals: Record<string, number>): SmartSa
     difficulty: "سهل",
     analysis: "تحليل ذكي لنمط إنفاقك يشير إلى أن وضع ميزانية محددة للتسوق الأسبوعي سيوفر لك مبالغ مهمة دون التأثير على جودة معيشتك."
   };
+};
+
+export interface SpendingPatternSummary {
+  categoryName: string;
+  categoryId?: string;
+  weekSpend: number;
+  prevWeekSpend: number;
+  monthSpend: number;
+  shareOfExpenses: number;
+  trendPercentage: number;
+}
+
+export const generateAISavingsTips = async (
+  expenses: Expense[],
+  categories: Category[],
+  currency: string = 'TND',
+  budget: Budget | null = null,
+  dailyBudget: number = 25
+): Promise<AISavingsTip[]> => {
+  const validExpenses = expenses.filter(e => !e.isTransfer);
+  const now = new Date();
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const fourteenDaysAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+  // Group expenses by category
+  const weekTotals: Record<string, number> = {};
+  const prevWeekTotals: Record<string, number> = {};
+  const monthTotals: Record<string, number> = {};
+  let totalWeekSpend = 0;
+  let totalMonthSpend = 0;
+
+  validExpenses.forEach(e => {
+    const d = new Date(e.parsedDate || e.date);
+    const catId = e.categoryId || 'unknown';
+    
+    if (d >= sevenDaysAgo && d <= now) {
+      weekTotals[catId] = (weekTotals[catId] || 0) + e.amount;
+      totalWeekSpend += e.amount;
+    } else if (d >= fourteenDaysAgo && d < sevenDaysAgo) {
+      prevWeekTotals[catId] = (prevWeekTotals[catId] || 0) + e.amount;
+    }
+
+    if (d >= thirtyDaysAgo && d <= now) {
+      monthTotals[catId] = (monthTotals[catId] || 0) + e.amount;
+      totalMonthSpend += e.amount;
+    }
+  });
+
+  const patterns: SpendingPatternSummary[] = categories.map(cat => {
+    const wSpend = weekTotals[cat.id] || 0;
+    const prevWSpend = prevWeekTotals[cat.id] || 0;
+    const mSpend = monthTotals[cat.id] || 0;
+    const share = totalWeekSpend > 0 ? (wSpend / totalWeekSpend) * 100 : (totalMonthSpend > 0 ? (mSpend / totalMonthSpend) * 100 : 0);
+    const trend = prevWSpend > 0 ? ((wSpend - prevWSpend) / prevWSpend) * 100 : (wSpend > 0 ? 100 : 0);
+
+    return {
+      categoryName: cat.name,
+      categoryId: cat.id,
+      weekSpend: wSpend,
+      prevWeekSpend: prevWSpend,
+      monthSpend: mSpend,
+      shareOfExpenses: Math.round(share),
+      trendPercentage: Math.round(trend)
+    };
+  }).filter(p => p.weekSpend > 0 || p.monthSpend > 0)
+    .sort((a, b) => (b.weekSpend || b.monthSpend) - (a.weekSpend || a.monthSpend));
+
+  const apiKey = getApiKey();
+
+  if (!apiKey || patterns.length === 0) {
+    return buildFallbackSavingsTips(patterns, currency, categories);
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+
+  try {
+    const response = await ai.models.generateContent({
+      model: MODEL_NAME,
+      contents: `
+        بصفتك مستشاراً مالياً ذكياً وخبيراً في ترشيد المصاريف للعائلات والأفراد في تونس، قم بتحليل أنماط الإنفاق المسجلة في التطبيق وقدم من 3 إلى 5 نصائح مخصصة للتوفير.
+        العملة المستخدمة: ${currency} (تذكر أن الدينار التونسي TND = 1000 مليم).
+        
+        بيانات أنماط الإنفاق المسجلة:
+        ${JSON.stringify(patterns.slice(0, 8))}
+        
+        مجموع صرف الأسبوع الحالي: ${totalWeekSpend.toFixed(3)} ${currency}
+        مجموع صرف الشهر الحالي: ${totalMonthSpend.toFixed(3)} ${currency}
+        
+        القواعد الإلزامية:
+        1. يجب أن تكون النصائح مباشرة ومحددة بالأرقام وتذكر الفئة والمبلغ والنسبة الموصى بها للتقليل، على هذا النمط:
+           "لقد صرفت الكثير في فئة المطاعم هذا الأسبوع (120.000 د.ت)، حاول تقليلها بنسبة 10% لتوفير 12.000 د.ت."
+        2. حدد نسبة تقليص واقعية لكل فئة (مثلاً 10% للمطاعم والمقاهي، 15% للمشتريات والكماليات، 8% للقفة دون المساس بالضروريات).
+        3. احسب بدقة المبلغ المتوقع توفيره (potentialSavings = currentSpend * suggestedCutPercentage / 100).
+        4. قدم خطوات عملية قابلة للتطبيق فوراً في الحياة اليومية التونسية.
+      `,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              id: { type: Type.STRING },
+              categoryName: { type: Type.STRING, description: "اسم الفئة مثل: مطاعم، قفة، مقهى، تسوق" },
+              categoryId: { type: Type.STRING, description: "معرف الفئة إن وجد" },
+              currentSpend: { type: Type.NUMBER, description: "المبلغ المصروف حالياً" },
+              periodText: { type: Type.STRING, description: "الفترة: هذا الأسبوع أو هذا الشهر" },
+              trendText: { type: Type.STRING, description: "وصف الاتجاه مثل: ارتفاع بنسبة 25% مقارنة بالأسبوع الماضي" },
+              suggestedCutPercentage: { type: Type.NUMBER, description: "نسبة التقليص المقترحة كرقم مثل 10 أو 15" },
+              potentialSavings: { type: Type.NUMBER, description: "قيمة المبلغ الموفر بالعملة المحلية" },
+              adviceTitle: { type: Type.STRING, description: "عنوان النصيحة الجذاب" },
+              adviceMessage: { type: Type.STRING, description: "رسالة النصيحة التوجيهية التفصيلية" },
+              actionableSteps: { 
+                type: Type.ARRAY, 
+                items: { type: Type.STRING },
+                description: "2 إلى 3 خطوات عملية لتحقيق هذا التوفير" 
+              },
+              priority: { type: Type.STRING, enum: ["high", "medium", "low"] },
+              impactBadge: { type: Type.STRING, description: "شارة الأثر مثل: توفير 15 د.ت أسبوعياً" }
+            },
+            required: [
+              "id", 
+              "categoryName", 
+              "currentSpend", 
+              "periodText", 
+              "suggestedCutPercentage", 
+              "potentialSavings", 
+              "adviceTitle", 
+              "adviceMessage", 
+              "actionableSteps", 
+              "priority", 
+              "impactBadge"
+            ]
+          }
+        }
+      }
+    });
+
+    const parsed = JSON.parse(response.text || "[]");
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed;
+    }
+    return buildFallbackSavingsTips(patterns, currency, categories);
+  } catch (error) {
+    console.warn("AI Savings Tips generation failed or quota reached. Using smart heuristic advisor.", error);
+    return buildFallbackSavingsTips(patterns, currency, categories);
+  }
+};
+
+export const buildFallbackSavingsTips = (
+  patterns: SpendingPatternSummary[],
+  currency: string = 'TND',
+  categories: Category[] = []
+): AISavingsTip[] => {
+  // If we have real recorded patterns with spending
+  if (patterns.length > 0) {
+    return patterns.slice(0, 4).map((p, index) => {
+      const isWeek = p.weekSpend > 0;
+      const spend = isWeek ? p.weekSpend : p.monthSpend;
+      const periodText = isWeek ? "هذا الأسبوع" : "هذا الشهر";
+      
+      // Determine smart percentage cut based on category nature
+      let cutPercent = 10;
+      const catLower = p.categoryName.toLowerCase();
+      if (catLower.includes('مطاعم') || catLower.includes('أكل خارج') || catLower.includes('مقهى') || catLower.includes('وجبات')) {
+        cutPercent = 15;
+      } else if (catLower.includes('تسوق') || catLower.includes('ترفيه') || catLower.includes('ملابس')) {
+        cutPercent = 20;
+      } else if (catLower.includes('قفة') || catLower.includes('سوق') || catLower.includes('تموين')) {
+        cutPercent = 10;
+      } else {
+        cutPercent = 10;
+      }
+
+      const savings = Number(((spend * cutPercent) / 100).toFixed(3));
+      const trendText = p.trendPercentage > 0 
+        ? `ارتفاع بنسبة ${p.trendPercentage}% مقارنة بالفترة السابقة` 
+        : `تشكل ${p.shareOfExpenses}% من إجمالي نفقاتك`;
+
+      const steps: string[] = [];
+      if (catLower.includes('مطاعم') || catLower.includes('أكل')) {
+        steps.push('استبدال طلبين خارجيين بوجبات منزلية خفيفة ولذيذة');
+        steps.push('تحديد سقف أقصى للوجبات السريعة لا يتجاوز 25 د.ت للأسبوع');
+        steps.push('تحضير قهوة الصباح أو ساندويتش العمل في البيت');
+      } else if (catLower.includes('قفة') || catLower.includes('سوق')) {
+        steps.push('التسوق بقائمة مشتريات محكمة من السوق الأسبوعي');
+        steps.push('شراء المواد الجافة والخضار الأساسية بالعبوات الاقتصادية الكبيرة');
+        steps.push('تجنب الشراء الاندفاعي عند نقاط الخروج في المغازات الكبرى');
+      } else if (catLower.includes('تسوق') || catLower.includes('ملابس')) {
+        steps.push('تطبيق قاعدة الـ 48 ساعة قبل شراء أي سلعة غير طارئة');
+        steps.push('مقارنة الأسعار وانتظار التخفيضات الرسمية للملابس والمستلزمات');
+      } else {
+        steps.push('وضع سقف تنبيهي في التطبيق عند الوصول لـ 80% من الميزانية');
+        steps.push(`تحويل مبلغ التوفير (${savings} ${currency}) تلقائياً إلى صندوق الطوارئ`);
+      }
+
+      return {
+        id: `tip-${p.categoryId || index}`,
+        categoryName: p.categoryName,
+        categoryId: p.categoryId,
+        currentSpend: Number(spend.toFixed(3)),
+        periodText,
+        trendText,
+        suggestedCutPercentage: cutPercent,
+        potentialSavings: savings,
+        adviceTitle: `ترشيد مصاريف ${p.categoryName}`,
+        adviceMessage: `لقد صرفت الكثير في فئة ${p.categoryName} ${periodText} (${spend.toFixed(3)} ${currency})، حاول تقليلها بنسبة ${cutPercent}% لتوفير ${savings.toFixed(3)} ${currency}.`,
+        actionableSteps: steps,
+        priority: index === 0 ? 'high' : index === 1 ? 'medium' : 'low',
+        impactBadge: `وفر ${savings.toFixed(3)} ${currency}`
+      };
+    });
+  }
+
+  // Realistic sample tips when user has not recorded spending yet
+  return [
+    {
+      id: 'sample-restaurants',
+      categoryName: 'مطاعم وأكلات سريعة',
+      currentSpend: 120.0,
+      periodText: 'هذا الأسبوع',
+      trendText: 'تمثل حوالي 30% من نفقات الترفيه',
+      suggestedCutPercentage: 10,
+      potentialSavings: 12.0,
+      adviceTitle: 'ترشيد نفقات المطاعم والوجبات الجاهزة',
+      adviceMessage: 'لقد صرفت الكثير في فئة المطاعم هذا الأسبوع (120.000 د.ت)، حاول تقليلها بنسبة 10% لتوفير 12.000 د.ت أسبوعياً.',
+      actionableSteps: [
+        'طهي وجبتين إضافيتين أسبوعياً في المنزل مع العائلة',
+        'تحديد ميزانية أسبوعية مسبقة للطلبات الخارجية والقهوة',
+        'تحضير وجبة الغداء للعمل مسبقاً من بواقي العشاء المنزلي'
+      ],
+      priority: 'high',
+      impactBadge: `وفر 12.000 ${currency} أسبوعياً`
+    },
+    {
+      id: 'sample-groceries',
+      categoryName: 'قفة الأسبوع والمغازة',
+      currentSpend: 250.0,
+      periodText: 'هذا الشهر',
+      trendText: 'شراء يومي متفرق بدلاً من التسوق الأسبوعي',
+      suggestedCutPercentage: 10,
+      potentialSavings: 25.0,
+      adviceTitle: 'تنظيم قفة السوق الأسبوعي',
+      adviceMessage: 'لقد صرفت 250.000 د.ت في فئة قفة السوق هذا الشهر، حاول تقليلها بنسبة 10% لتوفير 25.000 د.ت عبر الشراء من أسواق الجملة.',
+      actionableSteps: [
+        'التسوق مرة واحدة أسبوعياً من السوق البلدي أو سوق الجملة',
+        'كتابة قائمة مشتريات صارمة وعدم التسوق بمعدة خاوية',
+        'شراء السلع الأساسية (زيت، سكر، طماطم، سميد) بالكميات العائلية'
+      ],
+      priority: 'medium',
+      impactBadge: `وفر 25.000 ${currency} شهرياً`
+    },
+    {
+      id: 'sample-shopping',
+      categoryName: 'تسوق وكماليات',
+      currentSpend: 150.0,
+      periodText: 'هذا الشهر',
+      trendText: 'مشتريات عفوية بدون تخطيط مسبق',
+      suggestedCutPercentage: 15,
+      potentialSavings: 22.5,
+      adviceTitle: 'ضبط المشتريات العفوية والكماليات',
+      adviceMessage: 'لقد صرفت 150.000 د.ت في فئة التسوق، حاول تقليلها بنسبة 15% لتوفير 22.500 د.ت شهرياً لحساب الادخار.',
+      actionableSteps: [
+        'تطبيق مهلة تفكير لمدة 48 ساعة قبل شراء أي منتج غير أساسي',
+        'مقارنة الأسعار بين المتاجر وتفادي العروض الوهمية'
+      ],
+      priority: 'low',
+      impactBadge: `وفر 22.500 ${currency} شهرياً`
+    }
+  ];
 };

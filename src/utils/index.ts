@@ -68,7 +68,17 @@ export function getBudgetMonth(date: Date, firstDay: number = 1): string {
   return format(date, 'yyyy-MM');
 }
 
-export function formatCurrency(amount: number, currencyCode: string = 'TND', customPrecision?: number) {
+export function formatCurrency(amountOrCode: number | string = 0, currencyCodeOrAmount: string | number = 'TND', customPrecision?: number) {
+  let amount = 0;
+  let currencyCode = 'TND';
+  if (typeof amountOrCode === 'string') {
+    currencyCode = amountOrCode;
+    amount = typeof currencyCodeOrAmount === 'number' ? currencyCodeOrAmount : 0;
+  } else {
+    amount = typeof amountOrCode === 'number' ? amountOrCode : 0;
+    currencyCode = typeof currencyCodeOrAmount === 'string' ? currencyCodeOrAmount : 'TND';
+  }
+
   const safeAmount = isNaN(amount) ? 0 : amount;
   
   let symbol = ' د.ت';
@@ -154,21 +164,22 @@ export async function hashPin(pin: string): Promise<string> {
   return hashHex;
 }
 
-export function formatTunisianAmount(val: string): string {
-  if (!val) return '';
+export function formatTunisianAmount(val: string | number): string {
+  const str = String(val ?? '');
+  if (!str) return '';
   
   // If they are typing a dot, let them type it
-  if (val.endsWith('.')) {
+  if (str.endsWith('.')) {
     // Only allow one dot
-    const firstDotIdx = val.indexOf('.');
-    if (val.lastIndexOf('.') !== firstDotIdx) {
-      return val.slice(0, firstDotIdx + 1);
+    const firstDotIdx = str.indexOf('.');
+    if (str.lastIndexOf('.') !== firstDotIdx) {
+      return str.slice(0, firstDotIdx + 1);
     }
-    return val;
+    return str;
   }
   
   // Strip all non-digit characters except the first dot
-  let clean = val.replace(/[^0-9.]/g, '');
+  let clean = str.replace(/[^0-9.]/g, '');
   
   // If it has a dot, let's keep the user's custom dot placement
   if (clean.includes('.')) {

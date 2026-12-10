@@ -5,8 +5,9 @@ export interface Account {
   id: string;
   name: string;
   balance: number;
-  color: string;
-  icon: string;
+  color?: string;
+  icon?: string;
+  type?: 'bank' | 'cash' | 'savings';
 }
 
 export interface Category {
@@ -35,13 +36,15 @@ export interface Goal {
   targetAmount: number;
   currentAmount: number;
   deadline: string; // ISO string
-  createdAt: string;
+  createdAt?: string;
   linkedCategoryId?: string;
   isLinkedToOverallBudget?: boolean;
   monthlySavingsTarget?: number;
   isEmergencyFund?: boolean;
   isPhysicalPiggyBank?: boolean;
   goalPriority?: 'family' | 'essential' | 'personal';
+  color?: string;
+  icon?: string;
 }
 
 export type Mood = 'happy' | 'neutral' | 'sad' | 'stressed' | 'excited';
@@ -57,7 +60,7 @@ export interface Expense {
   parsedDate?: Date; // Pre-parsed date for performance
   note: string;
   paymentMethod: PaymentMethod; // Keeping for backward compatibility
-  createdAt: string;
+  createdAt?: string;
   mood?: Mood;
   isTransfer?: boolean;
   transferId?: string;
@@ -74,7 +77,7 @@ export interface RecurringExpense {
   interval: RecurringInterval;
   startDate: string; // ISO string
   nextDate: string; // ISO string
-  createdAt: string;
+  createdAt?: string;
 }
 
 export interface GamaeyaPayment {
@@ -89,20 +92,28 @@ export interface GamaeyaPayment {
 export interface Gamaeya {
   id: string;
   name: string;
-  monthlyAmount: number;
-  memberCount: number;
-  payoutMonth: number; // 1-indexed
-  startDate: string; // YYYY-MM
+  monthlyAmount?: number;
+  memberCount?: number;
+  payoutMonth?: number; // 1-indexed
+  startDate?: string; // YYYY-MM
   accountId?: string;
   status: 'active' | 'completed';
-  payments: GamaeyaPayment[];
-  createdAt: string;
+  payments?: GamaeyaPayment[];
+  paidMonths?: number[];
+  createdAt?: string;
+  totalAmount?: number;
+  monthlyContribution?: number;
+  monthsCount?: number;
+  currentMonth?: number;
 }
 
 export type BudgetPeriod = 'monthly' | 'weekly';
 
 export interface Budget {
+  id?: string;
   amount: number;
+  totalLimit?: number;
+  dailyLimit?: number;
   month: string; // YYYY-MM
   period?: BudgetPeriod;
   categoryBudgets?: Record<string, number>;
@@ -225,6 +236,22 @@ export interface AIInsights {
   forecast: FinancialForecast[];
   healthAssessment?: FinancialHealthAssessment;
   lastUpdated: string; // ISO string
+}
+
+export interface AISavingsTip {
+  id: string;
+  categoryName: string;
+  categoryId?: string;
+  currentSpend: number;
+  periodText: string;
+  trendText?: string;
+  suggestedCutPercentage: number;
+  potentialSavings: number;
+  adviceTitle: string;
+  adviceMessage: string;
+  actionableSteps: string[];
+  priority: 'high' | 'medium' | 'low';
+  impactBadge: string;
 }
 
 export interface SmartSavingChallenge {

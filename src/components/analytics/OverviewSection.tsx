@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { formatCurrency, cn, hapticFeedback } from '../../utils';
 import { Link } from 'react-router-dom';
+import { AISavingsAdvisor } from './AISavingsAdvisor';
 
 interface OverviewSectionProps {
   netBalance: number;
@@ -42,6 +43,9 @@ interface OverviewSectionProps {
   dailyBudget: number;
   overBudgetDaysCount?: number;
   noSpendDaysCount?: number;
+  expenses?: any[];
+  categories?: any[];
+  budget?: any;
 }
 
 export const OverviewSection: React.FC<OverviewSectionProps> = React.memo(({
@@ -64,6 +68,9 @@ export const OverviewSection: React.FC<OverviewSectionProps> = React.memo(({
   dailyBudget,
   overBudgetDaysCount = 0,
   noSpendDaysCount = 0,
+  expenses = [],
+  categories = [],
+  budget = null,
 }) => {
   const savingsRate = React.useMemo(() => {
     return totalMonthlyIncome > 0 ? Math.max(0, Math.round((netBalance / totalMonthlyIncome) * 100)) : 0;
@@ -437,7 +444,18 @@ export const OverviewSection: React.FC<OverviewSectionProps> = React.memo(({
         </div>
       </div>
 
-      {/* 4. Behavioral Engine Insights & AI Advisor Tips */}
+      {/* 4. AI Savings Advisor Module (نصائح التوفير المخصصة بناءً على أنماط الإنفاق) */}
+      <motion.div variants={itemVariants}>
+        <AISavingsAdvisor
+          expenses={expenses}
+          categories={categories}
+          currency={currency}
+          budget={budget}
+          dailyBudget={dailyBudget}
+        />
+      </motion.div>
+
+      {/* 5. Behavioral Engine Insights & AI Advisor Tips */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-1">
         {/* Behavioral Engine Insights */}
         <div className="space-y-3">

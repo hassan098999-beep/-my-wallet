@@ -36,6 +36,7 @@ import { OverviewSection } from '../components/analytics/OverviewSection';
 import { BudgetSection } from '../components/analytics/BudgetSection';
 import { ChartsSection } from '../components/analytics/ChartsSection';
 import { WeeklySection } from '../components/analytics/WeeklySection';
+import { AISavingsAdvisor } from '../components/analytics/AISavingsAdvisor';
 
 type PeriodPreset = 'this_month' | 'last_month' | 'last_3_months' | 'this_year' | 'custom';
 
@@ -85,11 +86,11 @@ const Analytics = () => {
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const [isReady, setIsReady] = useState(false);
-  const [activeTab, setActiveTab] = useState<'overview' | 'charts' | 'budget' | 'weekly'>(() => {
+  const [activeTab, setActiveTab] = useState<'overview' | 'ai_savings' | 'charts' | 'budget' | 'weekly'>(() => {
     const tabParam = new URLSearchParams(window.location.search).get('tab') || 
                      new URLSearchParams(window.location.hash.split('?')[1] || '').get('tab');
-    if (tabParam && ['overview', 'charts', 'budget', 'weekly'].includes(tabParam)) {
-      return tabParam as 'overview' | 'charts' | 'budget' | 'weekly';
+    if (tabParam && ['overview', 'ai_savings', 'charts', 'budget', 'weekly'].includes(tabParam)) {
+      return tabParam as 'overview' | 'ai_savings' | 'charts' | 'budget' | 'weekly';
     }
     return 'overview';
   });
@@ -102,7 +103,7 @@ const Analytics = () => {
   // React to search params or location state changes
   useEffect(() => {
     const tabParam = searchParams.get('tab') || (location.state as any)?.tab;
-    if (tabParam && ['overview', 'charts', 'budget', 'weekly'].includes(tabParam)) {
+    if (tabParam && ['overview', 'ai_savings', 'charts', 'budget', 'weekly'].includes(tabParam)) {
       setActiveTab(tabParam as any);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -546,12 +547,13 @@ const Analytics = () => {
         variants={itemVariants} 
         className="w-full max-w-full overflow-x-auto no-scrollbar py-0.5"
       >
-        <div className="flex items-center gap-1.5 p-1.5 bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-xl rounded-2xl border border-slate-200/50 dark:border-slate-700/50 min-w-full sm:min-w-0 sm:max-w-2xl sm:mx-auto">
+        <div className="flex items-center gap-1.5 p-1.5 bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-xl rounded-2xl border border-slate-200/50 dark:border-slate-700/50 min-w-full sm:min-w-0 sm:max-w-3xl sm:mx-auto">
           {[
             { id: 'overview', label: 'النظرة التنفيذية', icon: Activity },
+            { id: 'ai_savings', label: 'مستشار التوفير الذكي ✨', icon: Sparkles },
             { id: 'charts', label: 'الرسوم والتدفقات', icon: BarChart3 },
             { id: 'budget', label: 'هيكل الميزانية والنفقات', icon: Target },
-            { id: 'weekly', label: 'المقارنة الأسبوعية', icon: Sparkles }
+            { id: 'weekly', label: 'المقارنة الأسبوعية', icon: Calendar }
           ].map(tab => {
             const Icon = tab.icon;
             return (
@@ -562,7 +564,7 @@ const Analytics = () => {
                   setActiveTab(tab.id as any);
                 }}
                 className={cn(
-                  "flex-1 min-w-[125px] sm:min-w-0 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0",
+                  "flex-1 min-w-[130px] sm:min-w-0 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0",
                   activeTab === tab.id 
                     ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-black" 
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400 font-semibold"
@@ -608,7 +610,22 @@ const Analytics = () => {
                 dailyBudget={dailyBudget}
                 overBudgetDaysCount={dailyPerformance.overBudgetDays}
                 noSpendDaysCount={noSpendDaysCount}
+                expenses={expenses}
+                categories={categories}
+                budget={budget}
               />
+            )}
+
+            {activeTab === 'ai_savings' && (
+              <motion.div variants={itemVariants} className="w-full">
+                <AISavingsAdvisor
+                  expenses={expenses}
+                  categories={categories}
+                  currency={currency}
+                  budget={budget || null}
+                  dailyBudget={dailyBudget}
+                />
+              </motion.div>
             )}
 
             {activeTab === 'charts' && (

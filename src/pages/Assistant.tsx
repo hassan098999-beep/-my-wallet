@@ -33,7 +33,6 @@ import {
 import { GoogleGenAI, ThinkingLevel, Type, FunctionDeclaration } from '@google/genai';
 import { useAppContext } from '../store/AppContext';
 import { cn, hapticFeedback, getBudgetMonth, safeStorage, formatCurrency } from '../utils';
-import ReactMarkdown from 'react-markdown';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FinancialHealthAssessment, AISavingPlan } from '../types';
@@ -70,7 +69,7 @@ interface ChatMessage {
   actionSummary?: string;
 }
 
-const MODEL_NAME = 'gemini-3.7-flash';
+const MODEL_NAME = 'gemini-3.8-flash';
 
 export default function Assistant() {
   const { 
@@ -843,7 +842,7 @@ export default function Assistant() {
                 {msg.role === 'assistant' ? (
                   <div className="space-y-4">
                     <div className="prose prose-sm dark:prose-invert max-w-none font-medium leading-relaxed">
-                      <ReactMarkdown>{msg.content}</ReactMarkdown>
+                      <div className="whitespace-pre-wrap">{msg.content}</div>
                     </div>
 
                     {/* Speech Playback Action */}

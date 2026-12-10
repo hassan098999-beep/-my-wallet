@@ -323,7 +323,7 @@ const NotificationBell = () => {
 
   // Combine real notifications with local virtual alerts
   const visibleNotifications = useMemo(() => {
-    const list = [...notifications];
+    const list = [...(notifications || [])];
     paceAlerts.forEach(pa => list.unshift(pa));
     if (budgetAlert) list.unshift(budgetAlert);
     recurringAlerts.forEach(re => list.unshift(re));

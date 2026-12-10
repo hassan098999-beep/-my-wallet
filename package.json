@@ -1,51 +1,38 @@
 {
-  "name": "react-example",
+  "name": "masarifi-wallet",
   "private": true,
-  "version": "0.0.0",
-  "homepage": "https://hassan098999-beep.github.io/-my-wallet",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
     "build": "vite build",
     "preview": "vite preview",
-    "clean": "rm -rf dist",
-    "lint": "tsc --noEmit",
-    "predeploy": "npm run build",
-    "deploy": "gh-pages -d dist"
+    "lint": "tsc --noEmit"
   },
   "dependencies": {
     "@google/genai": "^1.45.0",
     "@tailwindcss/vite": "^4.1.14",
-    "@types/canvas-confetti": "^1.9.0",
-    "@vitejs/plugin-react": "^5.0.4",
-    "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",
     "currency.js": "^2.0.4",
     "date-fns": "^4.1.0",
     "firebase": "^12.10.0",
-    "jspdf": "^4.2.1",
-    "jspdf-autotable": "^5.0.8",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-hot-toast": "^2.6.0",
-    "react-markdown": "^10.1.0",
     "react-router-dom": "^7.13.1",
     "recharts": "^3.8.0",
     "tailwind-merge": "^3.5.0",
-    "vite": "^6.2.0"
+    "tailwindcss": "^4.1.14"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
-    "@types/react-dom": "^19.2.3",
-    "autoprefixer": "^10.4.21",
-    "gh-pages": "^6.3.0",
-    "sharp": "^0.35.3",
-    "tailwindcss": "^4.1.14",
-    "ts-morph": "^28.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.4",
     "typescript": "~5.8.2",
     "vite": "^6.2.0",
-    "vite-plugin-pwa": "^1.2.0"
+    "vite-plugin-pwa": "^2.0.0"
   }
 }
