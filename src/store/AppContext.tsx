@@ -14,6 +14,9 @@ interface AppContextType {
   gamaeyaList: Gamaeya[];
   recurringExpenses: RecurringExpense[];
   currency: string;
+  setCurrency: (curr: string) => void;
+  hasCompletedOnboarding: boolean;
+  completeOnboarding: () => void;
   theme: 'light' | 'dark';
   userName: string;
   isLicensed: boolean;
@@ -91,7 +94,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [debts, setDebts] = useState<Debt[]>([]);
   const [gamaeyaList, setGamaeyaList] = useState<Gamaeya[]>([]);
   const [recurringExpenses, setRecurringExpenses] = useState<RecurringExpense[]>([]);
-  const [currency] = useState('TND');
+  const [currency, setCurrency] = useState('TND');
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(() => {
+    return safeStorage.getItem('masarifi_onboarding_completed') === 'true';
+  });
+  const completeOnboarding = useCallback(() => {
+    setHasCompletedOnboarding(true);
+    safeStorage.setItem('masarifi_onboarding_completed', 'true');
+    toast.success('✨ أهلاً بك! تم بدء رحلتك المالية بنجاح');
+  }, []);
   const [theme] = useState<'light' | 'dark'>('light');
   const [userName] = useState('حسان الرياحي');
   const [dailyBudget] = useState(35);
@@ -323,6 +334,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     gamaeyaList,
     recurringExpenses,
     currency,
+    setCurrency,
+    hasCompletedOnboarding,
+    completeOnboarding,
     theme,
     userName,
     isLicensed,
@@ -371,7 +385,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     migrateAugustDataToSeptember
   }), [
     expenses, income, categories, accounts, budgets, goals, debts, gamaeyaList, recurringExpenses,
-    currency, theme, userName, isLicensed, licensePlan, activationCode, user, isAuthReady,
+    currency, setCurrency, hasCompletedOnboarding, completeOnboarding, theme, userName, isLicensed, licensePlan, activationCode, user, isAuthReady,
     isAddModalOpen, editingExpense, initialGoalId, dailyBudget, rollingBudgetEnabled, firstDayOfMonth, notifications, aiInsights
   ]);
 
