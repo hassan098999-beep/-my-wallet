@@ -58,7 +58,7 @@ const GamaeyaTracker: React.FC<GamaeyaTrackerProps> = ({
             <div>
               <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">تدفع كل شهر للجمعيات</p>
               <h3 className="text-xl font-black text-rose-600 dark:text-rose-400 leading-none mt-1 font-mono">
-                {formatCurrency((gamaeyas || []).filter(g => g.status === 'active').reduce((sum, g) => sum + g.monthlyAmount, 0), currency)}
+                {formatCurrency((gamaeyas || []).filter(g => g.status === 'active').reduce((sum, g) => sum + (g.monthlyAmount ?? g.monthlyContribution ?? 0), 0), currency)}
               </h3>
             </div>
           </div>
@@ -73,7 +73,7 @@ const GamaeyaTracker: React.FC<GamaeyaTrackerProps> = ({
             <div>
               <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">العوائد المستهدفة للقبض</p>
               <h3 className="text-xl font-black text-emerald-600 dark:text-emerald-400 leading-none mt-1 font-mono">
-                {formatCurrency((gamaeyas || []).filter(g => g.status === 'active').reduce((sum, g) => sum + (g.monthlyAmount * g.memberCount), 0), currency)}
+                {formatCurrency((gamaeyas || []).filter(g => g.status === 'active').reduce((sum, g) => sum + ((g.monthlyAmount ?? g.monthlyContribution ?? 0) * (g.memberCount ?? g.monthsCount ?? 0)), 0), currency)}
               </h3>
             </div>
           </div>
@@ -90,8 +90,10 @@ const GamaeyaTracker: React.FC<GamaeyaTrackerProps> = ({
           <div className="grid grid-cols-1 gap-6">
             {(gamaeyas || []).map(g => {
               const paidMonthsCount = (g.payments || []).filter(p => p.paid).length;
-              const totalMonths = g.memberCount;
-              const payoutTotalSum = g.monthlyAmount * g.memberCount;
+              const monthlyAmount = g.monthlyAmount ?? g.monthlyContribution ?? 0;
+              const totalMonths = g.memberCount ?? g.monthsCount ?? 0;
+              const payoutTotalSum = monthlyAmount * totalMonths;
+              const progressPct = totalMonths > 0 ? Math.min(100, (paidMonthsCount / totalMonths) * 100) : 0;
               const isPayoutCollected = (g.payments || []).some(p => p.monthIndex === g.payoutMonth && p.payoutReceived);
 
               return (
@@ -151,10 +153,10 @@ const GamaeyaTracker: React.FC<GamaeyaTrackerProps> = ({
                     <div>
                       <div className="flex justify-between text-xs font-semibold mb-2">
                         <span className="text-slate-500 dark:text-slate-400">تقدم المساهمات والمدفوعات</span>
-                        <span className="text-primary-600 dark:text-primary-400">{paidMonthsCount} من إجمالي {totalMonths} أشهر دفعت {`(${Math.round(paidMonthsCount / totalMonths * 100)}%)`}</span>
+                        <span className="text-primary-600 dark:text-primary-400">{paidMonthsCount} من إجمالي {totalMonths} أشهر دفعت {`(${Math.round(progressPct)}%)`}</span>
                       </div>
                       <div className="w-full bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
-                        <div className="bg-primary-600 h-full transition-all" style={{ width: `${paidMonthsCount / totalMonths * 100}%` }} />
+                        <div className="bg-primary-600 h-full transition-all" style={{ width: `${progressPct}%` }} />
                       </div>
                     </div>
 

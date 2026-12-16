@@ -258,7 +258,7 @@ const ProfileManager = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {achievements.map((achievement) => {
+          {(achievements || []).map((achievement) => {
             const Icon = iconMap[achievement.icon] || Medal;
             const isUnlocked = !!achievement.earnedAt || achievement.progress >= achievement.target;
             const percentage = Math.min(100, (achievement.progress / (achievement.target || 1)) * 100);

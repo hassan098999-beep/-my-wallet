@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Home, ChartPie, History, Plus, Sparkles, SlidersHorizontal, Baby, HandCoins, BarChart3, PiggyBank, User, ShieldCheck, RefreshCcw, Layers, HeartPulse } from 'lucide-react';
+import { Home, ChartPie, History, Plus, Sparkles, SlidersHorizontal, FileText, HandCoins, BarChart3, PiggyBank, User, ShieldCheck, RefreshCcw, Layers, HeartPulse } from 'lucide-react';
 import { cn, hapticFeedback } from '../utils';
 import { motion } from 'motion/react';
 import { useAppContext } from '../store/AppContext';
@@ -12,7 +12,7 @@ const mainNavItems = [
   { path: '/recurring', name: 'الالتزامات والفواتير 🔄', icon: RefreshCcw },
   { path: '/budget', name: 'الميزانية ووتيرة الصرف', icon: ChartPie },
   { path: '/savings', name: 'منصة الادخار الذكي', icon: PiggyBank },
-  { path: '/family', name: 'التقارير العائلية', icon: Baby },
+  { path: '/monthly-report', name: 'التقرير الشهري', icon: FileText },
 ];
 
 const subNavItems = [

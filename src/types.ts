@@ -130,6 +130,7 @@ export interface Income {
   date: string; // ISO string
   parsedDate?: Date; // Pre-parsed date for performance
   createdAt: string;
+  note?: string;
   isTransfer?: boolean;
   transferId?: string;
 }

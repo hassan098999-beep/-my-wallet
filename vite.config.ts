@@ -12,6 +12,18 @@ export default defineConfig(({ mode }) => {
   return {
     base: basePath,
     plugins: [
+      {
+        name: "guard-vite-hmr-send",
+        apply: "serve",
+        transform(code, id) {
+          if (id.includes("vite/dist/client/client.mjs")) {
+            return code.replace(
+              "ws.send(JSON.stringify(data));",
+              "if (ws && ws.readyState === 1) ws.send(JSON.stringify(data));"
+            );
+          }
+        },
+      },
       react(),
       tailwindcss(),
       VitePWA({
@@ -19,7 +31,7 @@ export default defineConfig(({ mode }) => {
         injectRegister: "auto",
         includeAssets: ["icon-192.png", "icon-512.png", "icon.svg", "screenshot-mobile.jpg", "screenshot-desktop.jpg"],
         devOptions: {
-          enabled: true,
+          enabled: false,
         },
         workbox: {
           globPatterns: ["**/*.{js,css,html,ico,png,svg,jpg,jpeg,webmanifest}"],

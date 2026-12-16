@@ -20,13 +20,14 @@ import { ar } from 'date-fns/locale';
 
 const DataManager = () => {
   const { 
-    exportData, importData, resetData, user, isAuthReady,
+    exportData, importData, resetData, user, login, logout, isAuthReady,
     expenses, recurringExpenses, categories, accounts, budgets,
     dailyBudget, rollingBudgetEnabled, theme, currency, achievements,
     goals, income, notifications, hasCompletedOnboarding, userName,
     firstDayOfMonth, bestStreak, offlineMode, toggleOfflineMode,
-    isPinSet, setAppPin, migrateSeptemberDataToAugust, migrateAugustDataToSeptember
+    isPinSet, setAppPin, migrateAugustDataToSeptember
   } = useAppContext();
+  const cloudUid = user?.uid || auth.currentUser?.uid;
   
   const [deferredPrompt, setDeferredPrompt] = useState<any>(window.deferredPrompt || null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -66,9 +67,9 @@ const DataManager = () => {
   const loadBackups = async () => {
     try {
       let localList = await getBackupsFromDB();
-      if (user) {
+      if (cloudUid && !offlineMode) {
         try {
-          const snap = await getDocs(collection(db, 'users', user.uid, 'backups'));
+          const snap = await getDocs(collection(db, 'users', cloudUid, 'backups'));
           const cloudList = snap.docs.map(doc => doc.data() as BackupRecord);
           const mergedMap = new Map();
           localList.forEach(b => mergedMap.set(b.id, b));
@@ -108,8 +109,8 @@ const DataManager = () => {
     
     try {
       await saveBackupToDB(newBackup);
-      if (user) {
-        await setDoc(doc(db, 'users', user.uid, 'backups', newBackup.id), newBackup);
+      if (cloudUid && !offlineMode) {
+        await setDoc(doc(db, 'users', cloudUid, 'backups', newBackup.id), newBackup);
       }
       toast.success('تم إنشاء نسخة احتياطية بنجاح!');
       await loadBackups();
@@ -143,8 +144,8 @@ const DataManager = () => {
       hapticFeedback('medium');
       try {
         await deleteBackupFromDB(backupToDelete);
-        if (user) {
-          await deleteDoc(doc(db, 'users', user.uid, 'backups', backupToDelete));
+        if (cloudUid && !offlineMode) {
+          await deleteDoc(doc(db, 'users', cloudUid, 'backups', backupToDelete));
         }
         toast.success('تم حذف النسخة الاحتياطية');
         await loadBackups();
@@ -235,24 +236,29 @@ const DataManager = () => {
     hapticFeedback('error');
 
     try {
-      const uid = user.uid;
-      const subcollections = [
-        'expenses', 'income', 'categories', 'accounts',
-        'goals', 'recurringExpenses', 'budgets', 'achievements', 'backups'
-      ];
+      const uid = cloudUid;
+      if (uid) {
+        const subcollections = [
+          'expenses', 'income', 'categories', 'accounts',
+          'goals', 'recurringExpenses', 'budgets', 'achievements', 'backups'
+        ];
 
-      // 1. Delete all subcollection documents
-      for (const colName of subcollections) {
-        const snap = await getDocs(collection(db, 'users', uid, colName));
-        if (snap.docs.length > 0) {
-          for (const docSnap of snap.docs) {
-            await deleteDoc(doc(db, 'users', uid, colName, docSnap.id));
+        // 1. Delete all subcollection documents
+        for (const colName of subcollections) {
+          const snap = await getDocs(collection(db, 'users', uid, colName));
+          if (snap.docs.length > 0) {
+            for (const docSnap of snap.docs) {
+              await deleteDoc(doc(db, 'users', uid, colName, docSnap.id));
+            }
           }
         }
-      }
 
-      // 2. Delete the main user doc
-      await deleteDoc(doc(db, 'users', uid));
+        // 2. Delete the main user doc
+        await deleteDoc(doc(db, 'users', uid));
+      } else {
+        resetData();
+        logout();
+      }
 
       // 3. Delete the Auth user
       const currentUser = auth.currentUser;
@@ -322,13 +328,13 @@ const DataManager = () => {
             ) : user ? (
               <div className="flex items-center justify-between p-2.5 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl border border-emerald-200/50 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 text-xs font-black">
                 <span className="truncate">متصل: {user.email}</span>
-                <button onClick={() => { hapticFeedback('medium'); useAppContext().logout(); }} className="text-[10px] underline text-rose-500 font-bold cursor-pointer shrink-0">
+                <button onClick={() => { hapticFeedback('medium'); logout(); }} className="text-[10px] underline text-rose-500 font-bold cursor-pointer shrink-0">
                   خروج
                 </button>
               </div>
             ) : (
               <button
-                onClick={() => { hapticFeedback('medium'); useAppContext().login(); }}
+                onClick={() => { hapticFeedback('medium'); login(); }}
                 className="w-full py-2.5 px-3 bg-blue-600 hover:bg-blue-700 text-white font-black text-xs rounded-xl shadow-md shadow-blue-500/20 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Cloud size={16} />

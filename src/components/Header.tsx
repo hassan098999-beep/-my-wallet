@@ -39,7 +39,8 @@ const Header = () => {
       case '/financial-health': return 'مؤشر الصحة المالية الذكي';
       case '/savings-indicators': return 'مؤشرات وفرص التوفير';
       case '/income': return 'الدخل';
-      case '/family': return 'تفريرة العيلة';
+      case '/monthly-report':
+      case '/family': return 'التقرير الشهري';
       case '/profile': return 'الملف الشخصي والإنجازات';
       case '/categories': return 'إدارة الفئات';
       case '/settings': return 'الإعدادات';

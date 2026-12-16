@@ -23,7 +23,7 @@ import RecurringExpenses from './pages/RecurringExpenses';
 import SavingsPage from './pages/Savings';
 import SavingsIndicatorsPage from './pages/SavingsIndicators';
 import FinancialHealthPage from './pages/FinancialHealth';
-import FamilyReport from './pages/FamilyReport';
+import MonthlyReport from './pages/MonthlyReport';
 import CategoriesPage from './pages/Categories';
 
 function AppContent() {
@@ -51,7 +51,8 @@ function AppContent() {
               <Route path="savings" element={<SavingsPage />} />
               <Route path="savings-indicators" element={<SavingsIndicatorsPage />} />
               <Route path="financial-health" element={<FinancialHealthPage />} />
-              <Route path="family" element={<FamilyReport />} />
+              <Route path="monthly-report" element={<MonthlyReport />} />
+              <Route path="family" element={<Navigate to="/monthly-report" replace />} />
               <Route path="categories" element={<CategoriesPage />} />
               <Route path="profile" element={<Profile />} />
               <Route path="settings" element={<Settings />} />

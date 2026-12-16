@@ -19,6 +19,7 @@ import {
   buildCategoryBreakdown,
   getExpenseDate,
   getIncomeDate,
+  parseMonthKey,
 } from '../utils/monthlyAnalytics';
 import { calculateSmartFinancialHealth } from '../utils/smartFinancialHealth';
 import { evaluateCategoryBudgetAlerts } from '../utils/budgetAlerts';
@@ -36,6 +37,7 @@ import {
   DailySpendStatus,
 } from '../components/dashboard/DashboardOverviewHero';
 import { DashboardIndicatorsStrip } from '../components/dashboard/DashboardIndicatorsStrip';
+import { DashboardCategoryChart } from '../components/dashboard/DashboardCategoryChart';
 import {
   DashboardActivityGrid,
   MarketBasketSnapshot,
@@ -82,6 +84,7 @@ const Dashboard: React.FC = () => {
   });
 
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
 
   // Physical Piggy Bank & Fakka Sweep states (used in Vaults tab)
   const [fakkaPrecision, setFakkaPrecision] = useState<'decimals' | 'nearest5' | 'nearest10'>('decimals');
@@ -630,6 +633,11 @@ const Dashboard: React.FC = () => {
     []
   );
 
+  const cycleLabel = useMemo(
+    () => format(parseMonthKey(currentMonth), 'MMMM yyyy', { locale: ar }),
+    [currentMonth]
+  );
+
   return (
     <div className="space-y-5 pb-20 relative font-tajawal w-full max-w-7xl mx-auto" dir="rtl">
       {/* Conditional Date Correction Banner */}
@@ -679,7 +687,10 @@ const Dashboard: React.FC = () => {
       <div className="flex items-center justify-start">
         <DashboardTabSwitcher
           activeDashboardTab={activeDashboardTab}
-          setActiveDashboardTab={setActiveDashboardTab}
+          setActiveDashboardTab={(tab) => {
+            setActiveDashboardTab(tab);
+            if (tab !== 'daily') setSelectedCategoryId(null);
+          }}
           itemVariants={itemVariants}
         />
       </div>
@@ -730,11 +741,21 @@ const Dashboard: React.FC = () => {
             }}
           />
 
+          <DashboardCategoryChart
+            items={categoryBreakdown.items}
+            totalConsumption={totalMonthlyExpense}
+            cycleLabel={cycleLabel}
+            currency={currency}
+            hideBalances={hideBalances}
+            selectedCategoryId={selectedCategoryId}
+            onSelectCategory={setSelectedCategoryId}
+            onAddExpense={handleOpenAddExpense}
+          />
+
           <DashboardActivityGrid
             expenses={expenses}
             income={income}
             categories={categories}
-            topCategories={categoryBreakdown.items}
             typeSpent={categoryBreakdown.byType}
             totalMonthlyConsumption={totalMonthlyExpense}
             totalDebtOwed={healthReport.metrics.totalDebtOwed}
@@ -743,6 +764,8 @@ const Dashboard: React.FC = () => {
             topTip={healthReport.instantTips[0]}
             currency={currency}
             hideBalances={hideBalances}
+            selectedCategoryId={selectedCategoryId}
+            onClearCategoryFilter={() => setSelectedCategoryId(null)}
             onEditExpense={handleEditExpense}
             onAddExpense={handleOpenAddExpense}
           />

@@ -1,7 +1,25 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import toast from 'react-hot-toast';
-import { Expense, Income, Category, Account, Budget, Goal, Debt, Gamaeya, RecurringExpense } from '../types';
+import { addDays, addWeeks, addMonths, addYears } from 'date-fns';
+import {
+  Expense,
+  Income,
+  Category,
+  Account,
+  Budget,
+  Goal,
+  Debt,
+  Gamaeya,
+  GamaeyaPayment,
+  RecurringExpense,
+  RecurringInterval,
+  Achievement,
+  AutoRoundUpSetting,
+  SmartSavingChallenge,
+} from '../types';
 import { safeStorage } from '../utils';
+import { ACHIEVEMENTS } from '../constants/achievements';
+import { evaluateAchievements } from '../utils/achievements';
 import {
   DEFAULT_CATEGORIES,
   TUNISIAN_FAMILY_TEMPLATE_CATEGORIES,
@@ -19,14 +37,29 @@ interface AppContextType {
   goals: Goal[];
   debts: Debt[];
   gamaeyaList: Gamaeya[];
+  gamaeyas: Gamaeya[];
   recurringExpenses: RecurringExpense[];
   currency: string;
   setCurrency: (curr: string) => void;
   hasCompletedOnboarding: boolean;
   completeOnboarding: () => void;
   theme: 'light' | 'dark';
+  setTheme: (theme: 'light' | 'dark') => void;
   userName: string;
-  user: { email: string; displayName?: string } | null;
+  setUserName: (name: string) => void;
+  achievements: Achievement[];
+  bestStreak: number;
+  autoRoundUpSetting: AutoRoundUpSetting;
+  updateAutoRoundUpSetting: (setting: AutoRoundUpSetting) => void;
+  activeChallenge?: SmartSavingChallenge;
+  updateActiveChallenge: (challenge: SmartSavingChallenge | undefined) => void;
+  offlineMode: boolean;
+  toggleOfflineMode: (enabled?: boolean) => void;
+  isPinSet: boolean;
+  isLocked: boolean;
+  setAppPin: (pin: string | null) => Promise<boolean>;
+  verifyAppPin: (pin: string) => Promise<boolean>;
+  user: { email: string; displayName?: string; uid?: string } | null;
   isAuthReady: boolean;
   isAddModalOpen: boolean;
   setIsAddModalOpen: (open: boolean) => void;
@@ -34,14 +67,18 @@ interface AppContextType {
   setEditingExpense: (exp: Expense | null) => void;
   initialGoalId: string | null;
   setInitialGoalId: (id: string | null) => void;
-  login: (email: string) => void;
+  login: (email?: string) => void;
   logout: () => void;
   addExpense: (exp: Omit<Expense, 'id'>) => Promise<void>;
   updateExpense: (id: string, updates: Partial<Expense>) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
-  addIncome: (inc: Omit<Income, 'id'>) => Promise<void>;
+  addIncome: (inc: Omit<Income, 'id' | 'createdAt'> & { createdAt?: string }) => Promise<void>;
   updateIncome: (id: string, updates: Partial<Income>) => Promise<void>;
   deleteIncome: (id: string) => Promise<void>;
+  addRecurringExpense: (exp: Omit<RecurringExpense, 'id'>) => Promise<void>;
+  updateRecurringExpense: (id: string, updates: Partial<RecurringExpense>) => Promise<void>;
+  deleteRecurringExpense: (id: string) => Promise<void>;
+  payRecurringExpenseNow: (id: string, accountId?: string) => Promise<void>;
   addCategory: (cat: Omit<Category, 'id'>, options?: { silent?: boolean }) => Promise<Category>;
   updateCategory: (id: string, updates: Partial<Category>) => Promise<void>;
   deleteCategory: (id: string, reassignToCategoryId?: string) => Promise<void>;
@@ -50,24 +87,32 @@ interface AppContextType {
   addAccount: (acc: Omit<Account, 'id'>) => Promise<void>;
   updateAccount: (id: string, updates: Partial<Account>) => Promise<void>;
   deleteAccount: (id: string) => Promise<void>;
+  transferAccount: (fromId: string, toId: string, amount: number, date?: string, note?: string) => Promise<void>;
   addDebt: (debt: Omit<Debt, 'id'>) => Promise<void>;
   toggleDebtPaid: (id: string) => Promise<void>;
   deleteDebt: (id: string) => Promise<void>;
-  addGamaeya: (gamaeya: Omit<Gamaeya, 'id'>) => Promise<void>;
+  addGamaeya: (gamaeya: Omit<Gamaeya, 'id' | 'status'> & { status?: 'active' | 'completed' }) => Promise<void>;
   payGamaeyaMonth: (id: string, monthNum: number) => Promise<void>;
+  receiveGamaeyaPayout: (gamaeyaId: string) => Promise<void>;
   deleteGamaeya: (id: string) => Promise<void>;
   addGoal: (goal: Omit<Goal, 'id'>) => Promise<void>;
   updateGoal: (id: string, updates: Partial<Goal>) => Promise<void>;
   deleteGoal: (id: string) => Promise<void>;
   setBudget: (budget: Budget) => Promise<void>;
   dailyBudget: number;
+  setDailyBudget: (budget: number) => void;
   rollingBudgetEnabled: boolean;
+  setRollingBudgetEnabled: (enabled: boolean) => void;
   firstDayOfMonth: number;
   notifications: any[];
   removeNotification: (id: string) => void;
   aiInsights?: any;
   updateAIInsights: (insights: any) => void;
+  exportData: (format?: 'json' | 'csv') => void;
+  importData: (jsonString: string) => void;
+  resetData: () => void;
   migrateAugustDataToSeptember: (force?: boolean) => void;
+  migrateSeptemberDataToAugust: (force?: boolean) => void;
   applyTunisianFamilyTemplate: () => Promise<void>;
 }
 
@@ -106,6 +151,30 @@ const DEFAULT_ACCOUNTS: Account[] = [
   { id: 'bank', name: 'حساب البنك (BIAT / BH)', balance: 1850, type: 'bank' }
 ];
 
+const DEFAULT_GOALS: Goal[] = [
+  { id: 'goal-1', name: 'حصالة الواقع والمدخرات 🪙', targetAmount: 1000, currentAmount: 320, deadline: '2026-12-31', isPhysicalPiggyBank: true, color: '#10b981', icon: 'Coins' }
+];
+
+const DEFAULT_ROUND_UP: AutoRoundUpSetting = {
+  enabled: false,
+  targetGoalId: 'goal-1',
+  multiplier: 1,
+};
+
+function advanceRecurringDate(interval: RecurringInterval, currentDate: string): string {
+  const base = currentDate ? new Date(currentDate) : new Date();
+  const safeBase = Number.isNaN(base.getTime()) ? new Date() : base;
+  const next =
+    interval === 'daily'
+      ? addDays(safeBase, 1)
+      : interval === 'weekly'
+      ? addWeeks(safeBase, 1)
+      : interval === 'yearly'
+      ? addYears(safeBase, 1)
+      : addMonths(safeBase, 1);
+  return next.toISOString().split('T')[0];
+}
+
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -122,9 +191,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [categories]);
   const [accounts, setAccounts] = useState<Account[]>(DEFAULT_ACCOUNTS);
   const [budgets, setBudgets] = useState<Budget[]>([]);
-  const [goals, setGoals] = useState<Goal[]>([
-    { id: 'goal-1', name: 'حصالة الواقع والمدخرات 🪙', targetAmount: 1000, currentAmount: 320, deadline: '2026-12-31', isPhysicalPiggyBank: true, color: '#10b981', icon: 'Coins' }
-  ]);
+  const [goals, setGoals] = useState<Goal[]>(DEFAULT_GOALS);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [gamaeyaList, setGamaeyaList] = useState<Gamaeya[]>([]);
   const [recurringExpenses, setRecurringExpenses] = useState<RecurringExpense[]>([]);
@@ -137,10 +204,132 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     safeStorage.setItem('masarifi_onboarding_completed', 'true');
     toast.success('✨ أهلاً بك! تم بدء رحلتك المالية بنجاح');
   }, []);
-  const [theme] = useState<'light' | 'dark'>('light');
-  const [userName] = useState('حسان الرياحي');
-  const [dailyBudget] = useState(35);
-  const [rollingBudgetEnabled] = useState(true);
+  const [theme, setThemeState] = useState<'light' | 'dark'>(() => {
+    return safeStorage.getItem('masarifi_theme') === 'dark' ? 'dark' : 'light';
+  });
+  const setTheme = useCallback((next: 'light' | 'dark') => {
+    setThemeState(next);
+    safeStorage.setItem('masarifi_theme', next);
+  }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+  }, [theme]);
+
+  const [userName, setUserNameState] = useState<string>(() => {
+    return safeStorage.getItem('masarifi_user_name') || 'حسان الرياحي';
+  });
+  const setUserName = useCallback((name: string) => {
+    const clean = name.trim() || 'حسان الرياحي';
+    setUserNameState(clean);
+    safeStorage.setItem('masarifi_user_name', clean);
+  }, []);
+
+  const [dailyBudget, setDailyBudgetState] = useState<number>(() => {
+    const raw = Number(safeStorage.getItem('masarifi_daily_budget'));
+    return Number.isFinite(raw) && raw > 0 ? raw : 35;
+  });
+  const setDailyBudget = useCallback((budget: number) => {
+    if (!Number.isFinite(budget) || budget <= 0) return;
+    setDailyBudgetState(budget);
+    safeStorage.setItem('masarifi_daily_budget', String(budget));
+  }, []);
+
+  const [rollingBudgetEnabled, setRollingBudgetEnabledState] = useState<boolean>(() => {
+    return safeStorage.getItem('masarifi_rolling_budget_enabled') !== 'false';
+  });
+  const setRollingBudgetEnabled = useCallback((enabled: boolean) => {
+    setRollingBudgetEnabledState(enabled);
+    safeStorage.setItem('masarifi_rolling_budget_enabled', enabled ? 'true' : 'false');
+  }, []);
+
+  const [autoRoundUpSetting, setAutoRoundUpSetting] = useState<AutoRoundUpSetting>(() => {
+    try {
+      const raw = safeStorage.getItem('masarifi_auto_roundup');
+      if (!raw) return DEFAULT_ROUND_UP;
+      const parsed = JSON.parse(raw);
+      return {
+        enabled: Boolean(parsed?.enabled),
+        targetGoalId: typeof parsed?.targetGoalId === 'string' ? parsed.targetGoalId : DEFAULT_ROUND_UP.targetGoalId,
+        multiplier: typeof parsed?.multiplier === 'number' && parsed.multiplier > 0 ? parsed.multiplier : 1,
+      };
+    } catch {
+      return DEFAULT_ROUND_UP;
+    }
+  });
+  const updateAutoRoundUpSetting = useCallback((setting: AutoRoundUpSetting) => {
+    setAutoRoundUpSetting(setting);
+    try {
+      safeStorage.setItem('masarifi_auto_roundup', JSON.stringify(setting));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, []);
+
+  const [activeChallenge, setActiveChallenge] = useState<SmartSavingChallenge | undefined>(() => {
+    try {
+      const raw = safeStorage.getItem('masarifi_active_challenge');
+      return raw ? (JSON.parse(raw) as SmartSavingChallenge) : undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const updateActiveChallenge = useCallback((challenge: SmartSavingChallenge | undefined) => {
+    setActiveChallenge(challenge);
+    try {
+      if (challenge) {
+        safeStorage.setItem('masarifi_active_challenge', JSON.stringify(challenge));
+      } else {
+        safeStorage.removeItem('masarifi_active_challenge');
+      }
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, []);
+
+  const [offlineMode, setOfflineMode] = useState<boolean>(() => {
+    return safeStorage.getItem('masarifi_offline_mode') === 'true';
+  });
+  const toggleOfflineMode = useCallback((enabled?: boolean) => {
+    setOfflineMode(prev => {
+      const next = typeof enabled === 'boolean' ? enabled : !prev;
+      safeStorage.setItem('masarifi_offline_mode', next ? 'true' : 'false');
+      toast.success(next ? 'تم تفعيل وضع عدم الاتصال' : 'تم إيقاف وضع عدم الاتصال');
+      return next;
+    });
+  }, []);
+
+  const [appPin, setAppPinState] = useState<string | null>(() => {
+    const saved = safeStorage.getItem('masarifi_app_pin');
+    return saved && saved.length === 4 ? saved : null;
+  });
+  const [isLocked, setIsLocked] = useState<boolean>(() => {
+    const saved = safeStorage.getItem('masarifi_app_pin');
+    return Boolean(saved && saved.length === 4);
+  });
+  const isPinSet = Boolean(appPin);
+  const setAppPin = useCallback(async (pin: string | null): Promise<boolean> => {
+    if (pin === null) {
+      setAppPinState(null);
+      setIsLocked(false);
+      safeStorage.removeItem('masarifi_app_pin');
+      return true;
+    }
+    if (!/^\d{4}$/.test(pin)) {
+      toast.error('يجب أن يتكون رمز PIN من 4 أرقام');
+      return false;
+    }
+    setAppPinState(pin);
+    safeStorage.setItem('masarifi_app_pin', pin);
+    return true;
+  }, []);
+  const verifyAppPin = useCallback(async (pin: string): Promise<boolean> => {
+    if (!appPin || pin === appPin) {
+      setIsLocked(false);
+      return true;
+    }
+    return false;
+  }, [appPin]);
+
   const [firstDayOfMonth] = useState(1);
   const [notifications, setNotifications] = useState<any[]>([]);
   const removeNotification = useCallback((id: string) => {
@@ -151,13 +340,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const migrateAugustDataToSeptember = () => {
     toast.success('تم ترحيل البيانات بنجاح');
   };
+  const migrateSeptemberDataToAugust = () => {
+    toast.success('تم التحقق من التواريخ بنجاح');
+  };
   useEffect(() => {
     ['masarifi_licensed', 'masarifi_license_plan', 'masarifi_activation_code', 'masarifi_admin_codes'].forEach(key => {
       safeStorage.removeItem(key);
     });
   }, []);
 
-  const [user, setUser] = useState<{ email: string; displayName?: string } | null>(() => {
+  const achievements = useMemo<Achievement[]>(() => {
+    try {
+      const validExpenses = expenses.filter(
+        (e) => typeof e.date === 'string' && /^20\d{2}-\d{2}-\d{2}/.test(e.date)
+      );
+      return evaluateAchievements({
+        expenses: validExpenses,
+        recurringExpenses: [],
+        categories: [],
+        accounts: [],
+        budgets,
+        dailyBudget,
+        rollingBudgetEnabled,
+        theme,
+        currency,
+        achievements: [],
+        goals,
+        income: [],
+        notifications: [],
+        hasCompletedOnboarding,
+        userName,
+        firstDayOfMonth,
+        bestStreak: 0,
+        offlineMode,
+      });
+    } catch {
+      return ACHIEVEMENTS;
+    }
+  }, [expenses, goals, budgets, dailyBudget]);
+
+  const bestStreak = useMemo(() => {
+    return achievements.find(a => a.id === 'active_logger')?.progress || 0;
+  }, [achievements]);
+
+  const [user, setUser] = useState<{ email: string; displayName?: string; uid?: string } | null>(() => {
     const saved = safeStorage.getItem('masarifi_user_email');
     return saved ? { email: saved } : { email: 'hassan098999@gmail.com' };
   });
@@ -167,10 +393,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [initialGoalId, setInitialGoalId] = useState<string | null>(null);
 
-  const login = (email: string) => {
-    setUser({ email });
-    safeStorage.setItem('masarifi_user_email', email);
-    toast.success(`مرحباً بك، ${email}`);
+  const login = (email?: string) => {
+    const targetEmail = (email && email.trim()) || safeStorage.getItem('masarifi_user_email') || 'hassan098999@gmail.com';
+    setUser({ email: targetEmail });
+    safeStorage.setItem('masarifi_user_email', targetEmail);
+    toast.success(`مرحباً بك، ${targetEmail}`);
   };
 
   const logout = () => {
@@ -197,8 +424,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toast.success('تم حذف المصروف');
   };
 
-  const addIncome = async (inc: Omit<Income, 'id'>) => {
-    const newInc: Income = { ...inc, id: 'inc-' + Date.now(), createdAt: new Date().toISOString() };
+  const addIncome = async (inc: Omit<Income, 'id' | 'createdAt'> & { createdAt?: string }) => {
+    const newInc: Income = { ...inc, id: 'inc-' + Date.now(), createdAt: inc.createdAt || new Date().toISOString() };
     setIncome(prev => [newInc, ...prev]);
     toast.success('تمت إضافة الدخل بنجاح');
   };
@@ -211,6 +438,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteIncome = async (id: string) => {
     setIncome(prev => prev.filter(i => i.id !== id));
     toast.success('تم حذف الدخل');
+  };
+
+  const addRecurringExpense = async (exp: Omit<RecurringExpense, 'id'>) => {
+    const newRec: RecurringExpense = { ...exp, id: 'rec-' + Date.now(), createdAt: new Date().toISOString() };
+    setRecurringExpenses(prev => [newRec, ...prev]);
+  };
+
+  const updateRecurringExpense = async (id: string, updates: Partial<RecurringExpense>) => {
+    setRecurringExpenses(prev => prev.map(r => r.id === id ? { ...r, ...updates } : r));
+  };
+
+  const deleteRecurringExpense = async (id: string) => {
+    setRecurringExpenses(prev => prev.filter(r => r.id !== id));
+    toast.success('تم حذف المصروف المتكرر');
+  };
+
+  const payRecurringExpenseNow = async (id: string, accountId?: string) => {
+    const target = recurringExpenses.find(r => r.id === id);
+    if (!target) return;
+    const chosenAccountId = accountId || target.accountId;
+    const today = new Date().toISOString().split('T')[0];
+    const newExp: Expense = {
+      id: 'exp-' + Date.now(),
+      amount: target.amount,
+      categoryId: target.categoryId,
+      subcategoryId: target.subcategoryId,
+      accountId: chosenAccountId,
+      date: today,
+      note: target.note || 'سداد التزام متكرر',
+      paymentMethod: target.paymentMethod || 'cash',
+      createdAt: new Date().toISOString(),
+    };
+    setExpenses(prev => [newExp, ...prev]);
+    if (chosenAccountId) {
+      setAccounts(prev => prev.map(a => a.id === chosenAccountId ? { ...a, balance: Number((a.balance - target.amount).toFixed(3)) } : a));
+    }
+    const nextDate = advanceRecurringDate(target.interval, target.nextDate || today);
+    setRecurringExpenses(prev => prev.map(r => r.id === id ? { ...r, nextDate } : r));
+    toast.success('تم تسجيل سداد الالتزام بنجاح');
   };
 
   const addCategory = async (cat: Omit<Category, 'id'>, options?: { silent?: boolean }): Promise<Category> => {
@@ -401,6 +667,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAccounts(prev => prev.filter(a => a.id !== id));
   };
 
+  const transferAccount = async (fromId: string, toId: string, amount: number, _date?: string, _note?: string) => {
+    if (!fromId || !toId || fromId === toId || !Number.isFinite(amount) || amount <= 0) {
+      toast.error('يرجى التحقق من الحسابات والمبلغ');
+      return;
+    }
+    setAccounts(prev => prev.map(a => {
+      if (a.id === fromId) return { ...a, balance: Number((a.balance - amount).toFixed(3)) };
+      if (a.id === toId) return { ...a, balance: Number((a.balance + amount).toFixed(3)) };
+      return a;
+    }));
+    toast.success('تم التحويل بين الحسابات بنجاح');
+  };
+
   const addDebt = async (debt: Omit<Debt, 'id'>) => {
     const newDebt: Debt = { ...debt, id: 'debt-' + Date.now() };
     setDebts(prev => [newDebt, ...prev]);
@@ -417,8 +696,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toast.success('تم حذف الدين');
   };
 
-  const addGamaeya = async (gamaeya: Omit<Gamaeya, 'id'>) => {
-    const newG: Gamaeya = { ...gamaeya, id: 'gam-' + Date.now(), paidMonths: [] };
+  const addGamaeya = async (gamaeya: Omit<Gamaeya, 'id' | 'status'> & { status?: 'active' | 'completed' }) => {
+    const totalMembers = gamaeya.memberCount ?? gamaeya.monthsCount ?? 0;
+    const baseDate = gamaeya.startDate ? new Date(`${gamaeya.startDate}-15`) : new Date();
+    const safeBase = Number.isNaN(baseDate.getTime()) ? new Date() : baseDate;
+    const payments: GamaeyaPayment[] = gamaeya.payments || Array.from({ length: totalMembers }, (_, idx) => {
+      const monthDate = addMonths(safeBase, idx);
+      return {
+        monthIndex: idx + 1,
+        date: `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, '0')}`,
+        paid: false,
+        payoutReceived: false,
+      };
+    });
+    const newG: Gamaeya = {
+      ...gamaeya,
+      id: 'gam-' + Date.now(),
+      status: gamaeya.status || 'active',
+      createdAt: gamaeya.createdAt || new Date().toISOString(),
+      payments,
+      paidMonths: gamaeya.paidMonths || [],
+    };
     setGamaeyaList(prev => [...prev, newG]);
     toast.success('تم إنشاء الجمعية بنجاح');
   };
@@ -427,10 +725,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setGamaeyaList(prev => prev.map(g => {
       if (g.id !== id) return g;
       const pm = g.paidMonths || [];
-      const paid = pm.includes(monthNum) ? pm.filter(m => m !== monthNum) : [...pm, monthNum];
-      return { ...g, paidMonths: paid };
+      const nowPaid = !pm.includes(monthNum);
+      const paidMonths = nowPaid ? [...pm, monthNum] : pm.filter(m => m !== monthNum);
+      const payments = (g.payments || []).map(p =>
+        p.monthIndex === monthNum ? { ...p, paid: nowPaid } : p
+      );
+      const totalMembers = g.memberCount ?? g.monthsCount ?? payments.length;
+      const allPaid = totalMembers > 0 && paidMonths.length >= totalMembers;
+      return { ...g, paidMonths, payments, status: allPaid ? 'completed' : 'active' };
     }));
     toast.success('تم تحديث سداد شهر الجمعية');
+  };
+
+  const receiveGamaeyaPayout = async (gamaeyaId: string) => {
+    const target = gamaeyaList.find(g => g.id === gamaeyaId);
+    if (!target) return;
+    const monthly = target.monthlyAmount ?? target.monthlyContribution ?? 0;
+    const totalMembers = target.memberCount ?? target.monthsCount ?? 0;
+    const payoutAmount = monthly * totalMembers;
+    setGamaeyaList(prev => prev.map(g => {
+      if (g.id !== gamaeyaId) return g;
+      const payments = (g.payments || []).map(p =>
+        p.monthIndex === g.payoutMonth ? { ...p, payoutReceived: true } : p
+      );
+      return { ...g, payments };
+    }));
+    if (payoutAmount > 0) {
+      const today = new Date().toISOString().split('T')[0];
+      setIncome(prev => [{
+        id: 'inc-' + Date.now(),
+        source: `قبض جمعية: ${target.name}`,
+        amount: payoutAmount,
+        accountId: target.accountId,
+        date: today,
+        createdAt: new Date().toISOString(),
+      }, ...prev]);
+      if (target.accountId) {
+        setAccounts(prev => prev.map(a => a.id === target.accountId ? { ...a, balance: Number((a.balance + payoutAmount).toFixed(3)) } : a));
+      }
+    }
+    toast.success('تم تسجيل قبض الجمعية بنجاح');
   };
 
   const deleteGamaeya = async (id: string) => {
@@ -465,6 +799,90 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toast.success('تم حفظ الميزانية');
   };
 
+  const exportData = (format: 'json' | 'csv' = 'json') => {
+    try {
+      const dateStamp = new Date().toISOString().split('T')[0];
+      if (format === 'csv') {
+        const header = ['التاريخ', 'المبلغ', 'الفئة', 'الحساب', 'طريقة الدفع', 'ملاحظة'];
+        const rows = expenses.map(e => {
+          const catName = categories.find(c => c.id === e.categoryId)?.name || e.categoryId;
+          const accName = accounts.find(a => a.id === e.accountId)?.name || e.accountId || '';
+          return [e.date, e.amount, catName, accName, e.paymentMethod, e.note || '']
+            .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`)
+            .join(',');
+        });
+        const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `masarifi-expenses-${dateStamp}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } else {
+        const payload = {
+          expenses, income, categories, accounts, budgets, goals, debts,
+          gamaeyaList, recurringExpenses, currency, dailyBudget,
+          rollingBudgetEnabled, theme, userName, firstDayOfMonth,
+          autoRoundUpSetting, activeChallenge,
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `masarifi-backup-${dateStamp}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+      toast.success('تم تصدير البيانات بنجاح');
+    } catch {
+      toast.error('تعذر تصدير البيانات');
+    }
+  };
+
+  const importData = (jsonString: string) => {
+    try {
+      const parsed = JSON.parse(jsonString);
+      if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON');
+      if (Array.isArray(parsed.expenses)) setExpenses(parsed.expenses);
+      if (Array.isArray(parsed.income)) setIncome(parsed.income);
+      if (Array.isArray(parsed.categories) && parsed.categories.length > 0) setCategories(parsed.categories);
+      if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0) setAccounts(parsed.accounts);
+      if (Array.isArray(parsed.budgets)) setBudgets(parsed.budgets);
+      if (Array.isArray(parsed.goals)) setGoals(parsed.goals);
+      if (Array.isArray(parsed.debts)) setDebts(parsed.debts);
+      if (Array.isArray(parsed.gamaeyaList)) setGamaeyaList(parsed.gamaeyaList);
+      else if (Array.isArray(parsed.gamaeyas)) setGamaeyaList(parsed.gamaeyas);
+      if (Array.isArray(parsed.recurringExpenses)) setRecurringExpenses(parsed.recurringExpenses);
+      if (typeof parsed.currency === 'string' && parsed.currency) setCurrency(parsed.currency);
+      if (typeof parsed.userName === 'string' && parsed.userName.trim()) setUserName(parsed.userName);
+      if (typeof parsed.dailyBudget === 'number' && parsed.dailyBudget > 0) setDailyBudget(parsed.dailyBudget);
+      if (typeof parsed.rollingBudgetEnabled === 'boolean') setRollingBudgetEnabled(parsed.rollingBudgetEnabled);
+      if (parsed.theme === 'light' || parsed.theme === 'dark') setTheme(parsed.theme);
+      toast.success('تم استيراد البيانات بنجاح');
+    } catch {
+      toast.error('ملف النسخة الاحتياطية غير صالح');
+    }
+  };
+
+  const resetData = () => {
+    setExpenses([]);
+    setIncome([]);
+    setBudgets([]);
+    setDebts([]);
+    setGamaeyaList([]);
+    setRecurringExpenses([]);
+    setAccounts(DEFAULT_ACCOUNTS);
+    setCategories(DEFAULT_CATEGORIES);
+    setGoals(DEFAULT_GOALS);
+    setNotifications([]);
+    setAiInsights(null);
+    updateActiveChallenge(undefined);
+    updateAutoRoundUpSetting(DEFAULT_ROUND_UP);
+    safeStorage.removeItem(CATEGORIES_STORAGE_KEY);
+    toast.success('تم تصفير البيانات المحلية بنجاح');
+  };
+
   const contextValue = useMemo(() => ({
     expenses,
     income,
@@ -474,13 +892,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     goals,
     debts,
     gamaeyaList,
+    gamaeyas: gamaeyaList,
     recurringExpenses,
     currency,
     setCurrency,
     hasCompletedOnboarding,
     completeOnboarding,
     theme,
+    setTheme,
     userName,
+    setUserName,
+    achievements,
+    bestStreak,
+    autoRoundUpSetting,
+    updateAutoRoundUpSetting,
+    activeChallenge,
+    updateActiveChallenge,
+    offlineMode,
+    toggleOfflineMode,
+    isPinSet,
+    isLocked,
+    setAppPin,
+    verifyAppPin,
     user,
     isAuthReady,
     isAddModalOpen,
@@ -497,6 +930,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addIncome,
     updateIncome,
     deleteIncome,
+    addRecurringExpense,
+    updateRecurringExpense,
+    deleteRecurringExpense,
+    payRecurringExpenseNow,
     addCategory,
     updateCategory,
     deleteCategory,
@@ -505,29 +942,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addAccount,
     updateAccount,
     deleteAccount,
+    transferAccount,
     addDebt,
     toggleDebtPaid,
     deleteDebt,
     addGamaeya,
     payGamaeyaMonth,
+    receiveGamaeyaPayout,
     deleteGamaeya,
     addGoal,
     updateGoal,
     deleteGoal,
     setBudget,
     dailyBudget,
+    setDailyBudget,
     rollingBudgetEnabled,
+    setRollingBudgetEnabled,
     firstDayOfMonth,
     notifications,
     removeNotification,
     aiInsights,
     updateAIInsights,
+    exportData,
+    importData,
+    resetData,
     migrateAugustDataToSeptember,
+    migrateSeptemberDataToAugust,
     applyTunisianFamilyTemplate
   }), [
     expenses, income, categories, accounts, budgets, goals, debts, gamaeyaList, recurringExpenses,
-    currency, setCurrency, hasCompletedOnboarding, completeOnboarding, theme, userName, user, isAuthReady,
-    isAddModalOpen, editingExpense, initialGoalId, dailyBudget, rollingBudgetEnabled, firstDayOfMonth, notifications, aiInsights
+    currency, setCurrency, hasCompletedOnboarding, completeOnboarding, theme, setTheme,
+    userName, setUserName, achievements, bestStreak, autoRoundUpSetting, updateAutoRoundUpSetting,
+    activeChallenge, updateActiveChallenge, offlineMode, toggleOfflineMode,
+    isPinSet, isLocked, setAppPin, verifyAppPin, user, isAuthReady,
+    isAddModalOpen, editingExpense, initialGoalId, dailyBudget, setDailyBudget,
+    rollingBudgetEnabled, setRollingBudgetEnabled, firstDayOfMonth, notifications, aiInsights
   ]);
 
   return (

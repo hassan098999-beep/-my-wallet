@@ -14,7 +14,8 @@ export function useGamaeyas({ state, setState, user, evaluateAchievements, addNo
     } catch (e) {
       baseDate = new Date();
     }
-    for (let i = 1; i <= gamaeya.memberCount; i++) {
+    const totalMembers = gamaeya.memberCount ?? gamaeya.monthsCount ?? 0;
+    for (let i = 1; i <= totalMembers; i++) {
       const monthDate = addMonths(baseDate, i - 1);
       const year = monthDate.getFullYear();
       const month = String(monthDate.getMonth() + 1).padStart(2, '0');
