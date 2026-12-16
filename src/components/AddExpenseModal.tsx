@@ -3,7 +3,8 @@ import toast from 'react-hot-toast';
 import { useAppContext } from '../store/AppContext';
 import { PaymentMethod, Expense } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatTunisianAmount, hapticFeedback, getBudgetMonth } from '../utils';
+import { formatTunisianAmount, hapticFeedback, getBudgetMonth, getBudgetRange, getWeekRange, safeParseISO } from '../utils';
+import { getCategoryBudgetAlertSettings } from '../utils/budgetAlerts';
 import { evaluateExpression } from './add-expense/utils';
 import { AddExpenseTypeSelector } from './add-expense/AddExpenseTypeSelector';
 import { CalculatorView } from './add-expense/CalculatorView';
@@ -101,28 +102,59 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ isOpen, onClose, edit
 
   const currentCategoryBudgetInsight = useMemo(() => {
     if (type !== 'expense' || !categoryId) return null;
-    const limit = budget?.categoryBudgets?.[categoryId] || 0;
+    if (selectedCategory?.type === 'saving') return null;
+
+    const targetDate = safeParseISO(date);
+    const targetMonth = getBudgetMonth(targetDate, firstDayOfMonth || 1);
+    const targetBudget = budgets?.find(b => b.month === targetMonth) || null;
+    const limit = Number(targetBudget?.categoryBudgets?.[categoryId]) || 0;
     if (limit <= 0) return null;
 
-    // Filter current month expenses for this category
-    const currentMonthStr = new Date().toISOString().substring(0, 7); // yyyy-MM
-    const spentThisMonth = expenses
-      .filter(e => e.categoryId === categoryId && e.date && e.date.startsWith(currentMonthStr))
+    const period: 'monthly' | 'weekly' = targetBudget?.categoryPeriods?.[categoryId] === 'weekly' ? 'weekly' : 'monthly';
+    const { start, end } = period === 'weekly'
+      ? getWeekRange(targetDate, 1)
+      : getBudgetRange(targetMonth, firstDayOfMonth || 1);
+
+    const spentThisMonth = (expenses || [])
+      .filter(e => {
+        if (e.isTransfer || e.categoryId !== categoryId) return false;
+        if (editExpenseData && e.id === editExpenseData.id) return false;
+        const d = safeParseISO(e.date);
+        return d >= start && d <= end;
+      })
       .reduce((sum, e) => sum + e.amount, 0);
 
     const evaluated = evaluateExpression(expression);
-    const enteredAmount = evaluated ?? 0;
+    const enteredAmount = Math.max(0, evaluated ?? 0);
+    const spentAfter = spentThisMonth + enteredAmount;
     const remainingBefore = limit - spentThisMonth;
-    const remainingAfter = remainingBefore - enteredAmount;
+    const remainingAfter = limit - spentAfter;
+    const percentageBefore = (spentThisMonth / limit) * 100;
+    const percentageAfter = (spentAfter / limit) * 100;
+    const alertSettings = getCategoryBudgetAlertSettings();
+    const thresholdPercent = alertSettings.thresholdPercent || 80;
+
+    const status: 'safe' | 'warning' | 'exceeded' =
+      percentageAfter >= 100 ? 'exceeded' : percentageAfter >= thresholdPercent ? 'warning' : 'safe';
+    const willCrossThreshold =
+      status !== 'safe' &&
+      enteredAmount > 0 &&
+      percentageBefore < (status === 'exceeded' ? 100 : thresholdPercent);
 
     return {
       limit,
       spentThisMonth,
+      spentAfter,
       remainingBefore,
       remainingAfter,
-      enteredAmount
+      enteredAmount,
+      percentageAfter,
+      thresholdPercent,
+      status,
+      willCrossThreshold,
+      period,
     };
-  }, [type, categoryId, expression, expenses, budget]);
+  }, [isOpen, type, categoryId, selectedCategory, date, firstDayOfMonth, budgets, expression, expenses, editExpenseData]);
 
   useEffect(() => {
     if (isOpen) {
@@ -307,7 +339,7 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ isOpen, onClose, edit
         icon: newCatIcon,
         type: newCatType,
         subcategories: []
-      });
+      }, { silent: true });
       toast.dismiss(loadingToast);
       toast.success('تم إنشاء التصنيف بنجاح! 🎉');
       

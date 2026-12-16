@@ -1,13 +1,14 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Home, ChartPie, History, Plus, Sparkles, SlidersHorizontal, Baby, HandCoins, BarChart3, PiggyBank, User, ShieldCheck, RefreshCcw, Crown } from 'lucide-react';
+import { Home, ChartPie, History, Plus, Sparkles, SlidersHorizontal, Baby, HandCoins, BarChart3, PiggyBank, User, ShieldCheck, RefreshCcw, Layers, HeartPulse } from 'lucide-react';
 import { cn, hapticFeedback } from '../utils';
 import { motion } from 'motion/react';
 import { useAppContext } from '../store/AppContext';
 
 const mainNavItems = [
   { path: '/', name: 'الرئيسية العائلية', icon: Home },
-  { path: '/savings-indicators', name: 'مؤشر الصحة والتوفير 🛡️', icon: ShieldCheck },
+  { path: '/financial-health', name: 'الصحة المالية الذكية', icon: HeartPulse },
+  { path: '/savings-indicators', name: 'مؤشرات وفرص التوفير 🛡️', icon: ShieldCheck },
   { path: '/recurring', name: 'الالتزامات والفواتير 🔄', icon: RefreshCcw },
   { path: '/budget', name: 'الميزانية ووتيرة الصرف', icon: ChartPie },
   { path: '/savings', name: 'منصة الادخار الذكي', icon: PiggyBank },
@@ -17,9 +18,9 @@ const mainNavItems = [
 const subNavItems = [
   { path: '/analytics', name: 'التحليلات والإحصائيات', icon: BarChart3 },
   { path: '/transactions', name: 'سجل العمليات الكامل', icon: History },
+  { path: '/categories', name: 'إدارة الفئات والتصنيفات', icon: Layers },
   { path: '/debts', name: 'الديون والقروض', icon: HandCoins },
   { path: '/assistant', name: 'المساعد الذكي AI', icon: Sparkles },
-  { path: '/pricing', name: 'الباقات والترقية التجارية 👑', icon: Crown },
   { path: '/profile', name: 'الملف الشخصي', icon: User },
   { path: '/settings', name: 'إعدادات النظام', icon: SlidersHorizontal },
 ];
@@ -47,10 +48,10 @@ const Sidebar: React.FC<SidebarProps> = ({ onAddClick }) => {
           <div className="overflow-hidden flex-1">
             <div className="flex items-center gap-1.5">
               <span className="text-base font-black text-slate-900 dark:text-white tracking-tight">مصاريفي</span>
-              <span className="text-[10px] font-bold px-1.5 py-0.2 bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 rounded-md">PRO</span>
+              <span className="text-[10px] font-bold px-1.5 py-0.2 bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 rounded-md">شخصي</span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
-              {userName ? `مرحباً، ${userName}` : 'المنصة المالية العائلية'}
+              {userName ? `مرحباً، ${userName}` : 'محفظتك الشخصية والعائلية'}
             </p>
           </div>
         </div>

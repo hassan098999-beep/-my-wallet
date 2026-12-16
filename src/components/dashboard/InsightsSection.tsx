@@ -81,31 +81,41 @@ export const InsightsSection: React.FC<InsightsSectionProps> = ({
         currency={currency}
       />
 
-      {/* Promo banner for Savings Indicators */}
+      {/* Smart Financial Health & Savings Indicators Banner */}
       <motion.div
         variants={itemVariants}
         initial="hidden"
         animate="visible"
-        className="bg-emerald-500/10 dark:bg-emerald-500/5 hover:bg-emerald-500/15 dark:hover:bg-emerald-500/10 border-2 border-emerald-500/20 rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all"
+        className="bg-emerald-500/10 dark:bg-emerald-500/5 hover:bg-emerald-500/15 dark:hover:bg-emerald-500/10 border border-emerald-500/20 rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all"
       >
         <div className="flex items-start sm:items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
             <Percent size={18} />
           </div>
           <div className="text-right">
-            <h4 className="text-sm font-black text-slate-800 dark:text-white leading-snug">مؤشرات وفرص التوفير العائلية 🇹🇳</h4>
-            <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-bold leading-relaxed mt-0.5">
-              اكتشف نسبة ادخارك الحقيقية وجرّب محاكاة ترشيد قفة السوق ومستلزمات البيبي للحصول على نصائح تونسية عملية.
+            <h4 className="text-sm font-black text-slate-800 dark:text-white leading-snug">
+              مؤشر الصحة المالية وفرص التوفير
+            </h4>
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold leading-relaxed mt-0.5">
+              تابع تقييمك المالي الشامل، اكتشف نسبة ادخارك الحقيقية، وجرّب محاكي التوفير لخطوات عملية فورية.
             </p>
           </div>
         </div>
-        <Link
-          to="/savings-indicators"
-          className="self-start sm:self-auto bg-emerald-500 hover:bg-emerald-600 text-slate-950 px-4 py-2.5 rounded-2xl text-xs font-black shadow-md shadow-emerald-500/15 flex items-center justify-center gap-1.5 shrink-0 transition-transform active:scale-95 duration-200 cursor-pointer"
-        >
-          <span>تصفح المؤشرات والذكاء المالي</span>
-          <ArrowRight size={12} className="rotate-180" />
-        </Link>
+        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+          <Link
+            to="/savings-indicators"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-400/60 text-slate-700 dark:text-slate-200 px-3.5 py-2.5 rounded-2xl text-xs font-extrabold transition-colors whitespace-nowrap"
+          >
+            مؤشرات التوفير
+          </Link>
+          <Link
+            to="/financial-health"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-2xl text-xs font-extrabold shadow-xs shadow-emerald-600/20 flex items-center justify-center gap-1.5 transition-transform active:scale-95 whitespace-nowrap"
+          >
+            <span>الصحة المالية</span>
+            <ArrowRight size={13} className="rotate-180" />
+          </Link>
+        </div>
       </motion.div>
 
       {/* 2. Bento Grid Layout - Main Container */}

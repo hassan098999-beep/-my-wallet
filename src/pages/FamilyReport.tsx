@@ -21,6 +21,7 @@ import { FamilyGoalsTracker } from '../components/family/FamilyGoalsTracker';
 import { WeeklyMarketBasketPlanner } from '../components/family/WeeklyMarketBasketPlanner';
 import { RecentFamilyTransactions } from '../components/family/RecentFamilyTransactions';
 import AddExpenseModal from '../components/AddExpenseModal';
+import { ExportReportModal } from '../components/ExportReportModal';
 
 export const FamilyReport: React.FC = () => {
   const { 
@@ -40,6 +41,7 @@ export const FamilyReport: React.FC = () => {
   });
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   // Month Range
   const { start: monthStart, end: monthEnd } = useMemo(() => {
@@ -298,28 +300,43 @@ export const FamilyReport: React.FC = () => {
           </p>
         </div>
 
-        {/* Month Navigation Control */}
-        <div className="flex items-center gap-2 self-start sm:self-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-1.5 rounded-2xl shadow-2xs">
-          <button
-            type="button"
-            onClick={handlePrevMonth}
-            className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            title="الشهر السابق"
-          >
-            <ChevronRight size={18} />
-          </button>
-          
-          <div className="px-3 text-xs font-black text-slate-800 dark:text-white min-w-[120px] text-center">
-            {formattedMonthLabel}
+        {/* Month Navigation Control & Export */}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-1.5 rounded-2xl shadow-2xs">
+            <button
+              type="button"
+              onClick={handlePrevMonth}
+              className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              title="الشهر السابق"
+            >
+              <ChevronRight size={18} />
+            </button>
+            
+            <div className="px-3 text-xs font-black text-slate-800 dark:text-white min-w-[120px] text-center">
+              {formattedMonthLabel}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleNextMonth}
+              className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              title="الشهر التالي"
+            >
+              <ChevronLeft size={18} />
+            </button>
           </div>
 
           <button
             type="button"
-            onClick={handleNextMonth}
-            className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            title="الشهر التالي"
+            onClick={() => {
+              hapticFeedback('light');
+              setIsExportModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer"
+            title="تصدير التقرير بصيغة PDF أو Excel"
           >
-            <ChevronLeft size={18} />
+            <Download size={15} />
+            <span>تصدير التقرير</span>
           </button>
         </div>
       </div>
@@ -376,6 +393,14 @@ export const FamilyReport: React.FC = () => {
           onClose={() => setIsAddModalOpen(false)}
         />
       )}
+
+      <ExportReportModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        initialMonth={selectedMonth}
+        initialPeriodType="month"
+        defaultTitle="التقرير المالي الأسري"
+      />
     </motion.div>
   );
 };

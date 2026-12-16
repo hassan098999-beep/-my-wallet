@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useAppContext } from '../store/AppContext';
-import { getBudgetRange, getBudgetMonth, getWeekRange } from '../utils';
-import { parseISO, differenceInDays, startOfDay, endOfDay, format, addDays } from 'date-fns';
+import { getBudgetRange, getBudgetMonth, getWeekRange, safeParseISO } from '../utils';
+import { differenceInDays, startOfDay, endOfDay, format, addDays } from 'date-fns';
 import { BudgetPeriod } from '../types';
 import { analyzeAllCategoryPaces, CategoryPaceStatus } from '../utils/paceAnalysis';
 
@@ -25,20 +25,20 @@ export function useBudgetStatus(overrideMonth?: string) {
     // Monthly expenses (excluding transfers)
     const currentMonthExpenses = expenses.filter(e => {
       if (e.isTransfer) return false;
-      const d = parseISO(e.date);
+      const d = safeParseISO(e.date);
       return d >= monthStart && d <= monthEnd;
     });
 
     // Weekly expenses (excluding transfers)
     const currentWeekExpenses = expenses.filter(e => {
       if (e.isTransfer) return false;
-      const d = parseISO(e.date);
+      const d = safeParseISO(e.date);
       return d >= weekStart && d <= weekEnd;
     });
 
     const monthSpent = currentMonthExpenses.reduce((sum, e) => sum + e.amount, 0);
     const weekSpent = currentWeekExpenses.reduce((sum, e) => sum + e.amount, 0);
-    const globalBudgetNum = budget?.amount || 0;
+    const globalBudgetNum = budget?.amount || budget?.totalLimit || 0;
 
     // Days calculation for Month
     const daysInMonth = differenceInDays(monthEnd, monthStart) + 1;
@@ -112,7 +112,7 @@ export function useBudgetStatus(overrideMonth?: string) {
             const wSpent = expenses
               .filter(e => {
                 if (e.isTransfer || e.categoryId !== catId) return false;
-                const d = parseISO(e.date);
+                const d = safeParseISO(e.date);
                 return d >= startOfDay(w.start) && d <= endOfDay(w.end);
               })
               .reduce((sum, e) => sum + e.amount, 0);
@@ -126,7 +126,7 @@ export function useBudgetStatus(overrideMonth?: string) {
       }
 
       const spent = period === 'weekly' ? catWeekSpent : catMonthSpent;
-      const percentage = effectiveLimit > 0 ? (spent / effectiveLimit) * 100 : (spent > 0 ? 100 : 0);
+      const percentage = effectiveLimit > 0 ? (spent / effectiveLimit) * 100 : 0;
       const remaining = effectiveLimit - spent; // Can be negative represents overspent
       const isOver = effectiveLimit > 0 && spent > effectiveLimit;
 

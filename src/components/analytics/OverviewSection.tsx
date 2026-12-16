@@ -17,11 +17,13 @@ import {
   CheckCircle2,
   Calendar,
   Layers,
-  Percent
+  Percent,
+  GitCompareArrows
 } from 'lucide-react';
 import { formatCurrency, cn, hapticFeedback } from '../../utils';
 import { Link } from 'react-router-dom';
 import { AISavingsAdvisor } from './AISavingsAdvisor';
+import { SavingsTrendChart } from './SavingsTrendChart';
 
 interface OverviewSectionProps {
   netBalance: number;
@@ -44,8 +46,17 @@ interface OverviewSectionProps {
   overBudgetDaysCount?: number;
   noSpendDaysCount?: number;
   expenses?: any[];
+  income?: any[];
   categories?: any[];
+  budgets?: any[];
+  goals?: any[];
   budget?: any;
+  selectedMonth?: string;
+  firstDayOfMonth?: number;
+  onSelectMonth?: (monthKey: string) => void;
+  onOpenCharts?: () => void;
+  onOpenCompare?: () => void;
+  onAddExpense?: () => void;
 }
 
 export const OverviewSection: React.FC<OverviewSectionProps> = React.memo(({
@@ -69,8 +80,17 @@ export const OverviewSection: React.FC<OverviewSectionProps> = React.memo(({
   overBudgetDaysCount = 0,
   noSpendDaysCount = 0,
   expenses = [],
+  income = [],
   categories = [],
+  budgets = [],
+  goals = [],
   budget = null,
+  selectedMonth,
+  firstDayOfMonth = 1,
+  onSelectMonth,
+  onOpenCharts,
+  onOpenCompare,
+  onAddExpense,
 }) => {
   const savingsRate = React.useMemo(() => {
     return totalMonthlyIncome > 0 ? Math.max(0, Math.round((netBalance / totalMonthlyIncome) * 100)) : 0;
@@ -443,6 +463,61 @@ export const OverviewSection: React.FC<OverviewSectionProps> = React.memo(({
           </motion.div>
         </div>
       </div>
+
+      {/* 3.5 Interactive Monthly Expenses & Savings Preview Chart */}
+      {selectedMonth && (
+        <motion.div variants={itemVariants}>
+          <SavingsTrendChart
+            expenses={expenses}
+            income={income}
+            categories={categories}
+            budgets={budgets}
+            goals={goals}
+            currency={currency}
+            anchorMonth={selectedMonth}
+            firstDayOfMonth={firstDayOfMonth}
+            initialWindow="6m"
+            initialMode="flow"
+            compact
+            selectedMonthKey={selectedMonth}
+            onSelectMonth={onSelectMonth}
+            onAddExpense={onAddExpense}
+            title="نظرة بيانية: المصاريف والمدخرات الشهرية"
+            subtitle="تتبّع تطور دخلك ومصاريفك ومدخراتك عبر الأشهر الأخيرة"
+            headerAction={
+              onOpenCompare || onOpenCharts ? (
+                <div className="flex items-center gap-1.5">
+                  {onOpenCompare && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticFeedback('light');
+                        onOpenCompare();
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60 text-[11px] font-black hover:bg-indigo-100 dark:hover:bg-indigo-950/70 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <GitCompareArrows size={13} />
+                      <span>قارن شهرين</span>
+                    </button>
+                  )}
+                  {onOpenCharts && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticFeedback('light');
+                        onOpenCharts();
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-[11px] font-black hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
+                    >
+                      كل الرسوم
+                    </button>
+                  )}
+                </div>
+              ) : undefined
+            }
+          />
+        </motion.div>
+      )}
 
       {/* 4. AI Savings Advisor Module (نصائح التوفير المخصصة بناءً على أنماط الإنفاق) */}
       <motion.div variants={itemVariants}>

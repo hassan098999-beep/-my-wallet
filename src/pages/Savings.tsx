@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { PiggyBank, Target, Sliders, ChevronDown, ChevronUp, Sparkles, Calculator } from 'lucide-react';
+import { PiggyBank, Target, Sliders, ChevronDown, ChevronUp, Sparkles, Calculator, TrendingUp } from 'lucide-react';
 import { parseISO } from 'date-fns';
 
 import { useAppContext } from '../store/AppContext';
@@ -10,6 +10,7 @@ import { Goal } from '../types';
 import PageHeader from '../components/ui/PageHeader';
 import SavingsHeader from '../components/savings/SavingsHeader';
 import GoalsGridView from '../components/savings/GoalsGridView';
+import MonthlySavingsDashboard from '../components/savings/MonthlySavingsDashboard';
 import CashPiggySection from '../components/savings/CashPiggySection';
 import SavingsSimulatorSection from '../components/savings/SavingsSimulatorSection';
 import SmartSavingsCalculator from '../components/savings/SmartSavingsCalculator';
@@ -28,11 +29,12 @@ export const SavingsPage = () => {
     categories, 
     currency, 
     firstDayOfMonth, 
-    accounts
+    accounts,
+    budgets = []
   } = useAppContext();
 
-  // Tab State: 'goals' | 'piggy'
-  const [activeTab, setActiveTab] = useState<'goals' | 'piggy'>('goals');
+  // Tab State: 'goals' | 'dashboard' | 'piggy'
+  const [activeTab, setActiveTab] = useState<'goals' | 'dashboard' | 'piggy'>('dashboard');
 
   // Collapsible Simulator and Calculator state
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
@@ -238,8 +240,24 @@ export const SavingsPage = () => {
         </AnimatePresence>
       </div>
 
-      {/* Clean 2-Tab Navigation Switcher */}
-      <div className="flex bg-slate-200/70 dark:bg-slate-800/70 p-1 rounded-2xl max-w-lg mx-auto">
+      {/* Clean 3-Tab Navigation Switcher */}
+      <div className="flex bg-slate-200/70 dark:bg-slate-800/70 p-1 rounded-2xl max-w-xl mx-auto">
+        <button
+          onClick={() => {
+            hapticFeedback('light');
+            setActiveTab('dashboard');
+          }}
+          className={cn(
+            "flex-1 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer",
+            activeTab === 'dashboard'
+              ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+          )}
+        >
+          <TrendingUp size={15} />
+          <span>لوحة التحليلات 📊</span>
+        </button>
+
         <button
           onClick={() => {
             hapticFeedback('light');
@@ -253,7 +271,7 @@ export const SavingsPage = () => {
           )}
         >
           <Target size={15} />
-          <span>الأهداف الادخارية ({standardGoals.length})</span>
+          <span>الأهداف ({standardGoals.length})</span>
         </button>
 
         <button
@@ -269,12 +287,39 @@ export const SavingsPage = () => {
           )}
         >
           <PiggyBank size={15} />
-          <span>الحصالة النقدية وفكة المعاملات</span>
+          <span>الحصالة 🪙</span>
         </button>
       </div>
 
       {/* Tab Content */}
       <AnimatePresence mode="wait">
+        {activeTab === 'dashboard' && (
+          <motion.div
+            key="dashboard"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.15 }}
+          >
+            <MonthlySavingsDashboard
+              goals={standardGoals}
+              allGoals={goals}
+              categories={categories}
+              expenses={expenses}
+              income={income}
+              budgets={budgets}
+              firstDayOfMonth={firstDayOfMonth}
+              currency={currency}
+              onOpenAddGoal={() => {
+                setGoalToEdit(null);
+                setIsAddGoalOpen(true);
+              }}
+              onEditGoal={handleEditGoal}
+              onContribute={handleContribute}
+            />
+          </motion.div>
+        )}
+
         {activeTab === 'goals' && (
           <motion.div
             key="goals"

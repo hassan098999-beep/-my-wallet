@@ -322,14 +322,157 @@ export interface AppState {
   gamaeyas?: Gamaeya[];
   activeChallenge?: SmartSavingChallenge;
   autoRoundUpSetting?: AutoRoundUpSetting;
-  isLicensed?: boolean;
-  licensePlan?: 'free' | 'pro' | 'family' | 'enterprise';
-  activationCode?: string;
-  licenseExpiry?: string;
 }
 
 export interface AutoRoundUpSetting {
   enabled: boolean;
   targetGoalId?: string; // target Goal to deposit "fakka"
   multiplier: number; // e.g., 1, 5, or 10 TND
+}
+
+export type HabitsTimeframe = 'month' | '30d' | '90d' | 'all';
+
+export interface CategoryConsumptionStat {
+  categoryId: string;
+  categoryName: string;
+  categoryColor: string;
+  categoryIcon: string;
+  categoryType: 'need' | 'want' | 'saving';
+  totalSpent: number;
+  previousPeriodSpent: number;
+  sharePercent: number;
+  changePercent: number | null;
+  transactionCount: number;
+  averageTransaction: number;
+  budgetLimit?: number;
+  budgetUsagePercent?: number;
+  topNotes: { note: string; count: number; total: number }[];
+}
+
+export interface WeekdaySpendingStat {
+  dayIndex: number;
+  dayName: string;
+  shortName: string;
+  totalSpent: number;
+  transactionCount: number;
+  averagePerTx: number;
+  isWeekend: boolean;
+}
+
+export interface SpendingHabitsMetrics {
+  timeframe: HabitsTimeframe;
+  periodLabel: string;
+  totalSpent: number;
+  previousPeriodSpent: number;
+  overallChangePercent: number | null;
+  transactionCount: number;
+  activeDaysCount: number;
+  dailyAverage: number;
+  averageTransaction: number;
+  periodDays: number;
+  topCategories: CategoryConsumptionStat[];
+  weekdayBreakdown: WeekdaySpendingStat[];
+  peakDay: WeekdaySpendingStat | null;
+  weekendSharePercent: number;
+  weekdaySharePercent: number;
+  needsVsWants: {
+    need: number;
+    want: number;
+    saving: number;
+    needPercent: number;
+    wantPercent: number;
+    savingPercent: number;
+  };
+  microSpending: {
+    threshold: number;
+    count: number;
+    total: number;
+    sharePercent: number;
+    topCategory?: string;
+  };
+  repeatedItems: {
+    note: string;
+    categoryName: string;
+    count: number;
+    total: number;
+  }[];
+  paymentMethods: {
+    method: PaymentMethod;
+    label: string;
+    total: number;
+    sharePercent: number;
+    count: number;
+  }[];
+  moodPatterns: {
+    mood: Mood;
+    label: string;
+    total: number;
+    count: number;
+    average: number;
+  }[];
+  budgetOverruns: {
+    categoryId: string;
+    categoryName: string;
+    spent: number;
+    limit: number;
+    excess: number;
+  }[];
+}
+
+export interface AISpendingHabitFinding {
+  title: string;
+  patternType:
+    | 'peak_day'
+    | 'frequency'
+    | 'category_spike'
+    | 'micro_spending'
+    | 'mood'
+    | 'budget_overrun'
+    | 'positive';
+  observation: string;
+  impact: string;
+  severity: 'high' | 'medium' | 'positive';
+}
+
+export interface AITopCategorySavingTip {
+  categoryId?: string;
+  categoryName: string;
+  currentSpend: number;
+  sharePercent: number;
+  suggestedCutPercent: number;
+  monthlyPotentialSavings: number;
+  annualPotentialSavings: number;
+  headline: string;
+  rationale: string;
+  actionSteps: string[];
+  difficulty: 'سهل' | 'متوسط' | 'يتطلب التزاماً';
+  suggestedBudgetCap: number;
+}
+
+export interface AISpendingHabitsReport {
+  generatedAt: string;
+  timeframe: HabitsTimeframe;
+  periodLabel: string;
+  spendingPersonality: {
+    title: string;
+    subtitle: string;
+    score: number;
+  };
+  executiveSummary: string;
+  totalMonthlySavingsPotential: number;
+  totalAnnualSavingsPotential: number;
+  habits: AISpendingHabitFinding[];
+  categoryTips: AITopCategorySavingTip[];
+  quickWins: {
+    title: string;
+    estimatedSaving: number;
+    timeframe: string;
+  }[];
+  weeklyChallenge: {
+    title: string;
+    targetCategory: string;
+    targetSaving: number;
+    rule: string;
+  };
+  metrics: SpendingHabitsMetrics;
 }

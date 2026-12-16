@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Send, 
@@ -28,15 +28,36 @@ import {
   ChevronRight,
   HelpCircle,
   Activity,
-  Plus
+  Plus,
+  MessageSquare,
+  BarChart3,
+  Flame
 } from 'lucide-react';
 import { GoogleGenAI, ThinkingLevel, Type, FunctionDeclaration } from '@google/genai';
 import { useAppContext } from '../store/AppContext';
 import { cn, hapticFeedback, getBudgetMonth, safeStorage, formatCurrency } from '../utils';
-import { Link } from 'react-router-dom';
+import {
+  computeSpendingHabits,
+  buildHabitsContextSummary,
+  buildDynamicQuickPrompts,
+} from '../utils/spendingHabits';
 import toast from 'react-hot-toast';
-import { FinancialHealthAssessment, AISavingPlan } from '../types';
-import { calculateFinancialHealth, generateSavingPlanAI } from '../services/geminiService';
+import {
+  FinancialHealthAssessment,
+  AISavingPlan,
+  AISpendingHabitsReport,
+  HabitsTimeframe,
+} from '../types';
+import {
+  MODEL_NAME,
+  getApiKey,
+  calculateFinancialHealth,
+  generateSavingPlanAI,
+  analyzeSpendingHabitsAI,
+} from '../services/geminiService';
+import FormattedText from '../components/assistant/FormattedText';
+import HabitsReportCard from '../components/assistant/HabitsReportCard';
+import SpendingHabitsPanel from '../components/assistant/SpendingHabitsPanel';
 
 // Import unified components
 import PageHeader from '../components/ui/PageHeader';
@@ -66,10 +87,9 @@ interface ChatMessage {
   chart?: { type: string; title: string; data: any[] };
   healthAssessment?: FinancialHealthAssessment;
   savingPlan?: AISavingPlan;
+  habitsReport?: AISpendingHabitsReport;
   actionSummary?: string;
 }
-
-const MODEL_NAME = 'gemini-3.8-flash';
 
 export default function Assistant() {
   const { 
@@ -87,9 +107,8 @@ export default function Assistant() {
     addGoal, 
     goals, 
     firstDayOfMonth, 
-    transferAccount, 
     addCategory,
-    updateGoal
+    setIsAddModalOpen,
   } = useAppContext();
 
   const currentMonth = getBudgetMonth(new Date(), firstDayOfMonth);
@@ -98,12 +117,41 @@ export default function Assistant() {
   const currentMonthExpenses = expenses.filter(e => !e.isTransfer && e.date.startsWith(currentMonth));
   const currentMonthTotalSpend = currentMonthExpenses.reduce((sum, e) => sum + e.amount, 0);
 
+  const [activeTab, setActiveTab] = useState<'chat' | 'habits'>('chat');
+  const [timeframe, setTimeframe] = useState<HabitsTimeframe>('month');
+  const [habitsReport, setHabitsReport] = useState<AISpendingHabitsReport | null>(null);
+  const [isAnalyzingHabits, setIsAnalyzingHabits] = useState(false);
+  const [habitsError, setHabitsError] = useState<{
+    code: 'API_KEY_MISSING' | 'QUOTA_EXCEEDED' | 'GENERIC';
+    message: string;
+  } | null>(null);
+
+  const habitsMetrics = useMemo(
+    () => computeSpendingHabits(expenses, categories, budget || null, firstDayOfMonth, timeframe, currency),
+    [expenses, categories, budget, firstDayOfMonth, timeframe, currency]
+  );
+
+  const monthHabitsMetrics = useMemo(
+    () => computeSpendingHabits(expenses, categories, budget || null, firstDayOfMonth, 'month', currency),
+    [expenses, categories, budget, firstDayOfMonth, currency]
+  );
+
+  const activeContextMetrics =
+    monthHabitsMetrics.transactionCount > 0 ? monthHabitsMetrics : habitsMetrics;
+
+  const quickPrompts = useMemo(
+    () => buildDynamicQuickPrompts(activeContextMetrics, currency),
+    [activeContextMetrics, currency]
+  );
+
+  const topMonthCategory = monthHabitsMetrics.topCategories[0];
+
   const [query, setQuery] = useState('');
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     { 
       role: 'assistant', 
-      content: `مرحباً بك! أنا **مستشارك المالي الذكي الشخصي** 💼🇹🇳\n\nأنا هنا لمساعدتك على:\n- **تدقيق صحتك المالية** واكتشاف فرص التوفير الخفية.\n- **قراءة فواتير الستاغ والصوناد وإيصالات السوبرماركت** وتحويلها لمصاريف بنقرة واحدة.\n- **إدارة المعاملات والميزانيات والأهداف** عبر الأوامر الصوتية أو النصية.\n- **بناء خطط ادخار محكمة** لأهدافك العائلية.\n\nكيف يمكنني توجيهك اليوم؟` 
+      content: `مرحباً بك! أنا **مساعدك المالي الذكي الشخصي**.\n\nيمكنني مساعدتك في:\n- **تحليل عادات إنفاقك الشخصية** واكتشاف أيام الذروة والمصاريف الصغيرة المتكررة.\n- **اقتراح نصائح توفير مخصصة** مبنية على فئاتك الأكثر استهلاكاً مع سقوف ميزانية جاهزة للتطبيق.\n- **فحص صحتك المالية** وبناء خطط ادخار عملية لأهدافك.\n- **قراءة الفواتير والإيصالات** وتسجيل العمليات بالصوت أو النص.\n\nاختر أحد المقترحات أدناه أو انتقل إلى تبويب **تحليل العادات والتوفير** للاطلاع على التقرير التفاعلي.` 
     }
   ]);
   const [isLoading, setIsLoading] = useState(false);
@@ -144,12 +192,7 @@ export default function Assistant() {
   }, [messages]);
 
   useEffect(() => {
-    const key = safeStorage.getItem('gemini_api_key') || process.env.GEMINI_API_KEY;
-    if (!key) {
-      setApiKeyMissing(true);
-    } else {
-      setApiKeyMissing(false);
-    }
+    setApiKeyMissing(!getApiKey());
   }, []);
 
   // Voice recording speech-to-text setup
@@ -241,19 +284,31 @@ export default function Assistant() {
     if (customApiKey.trim()) {
       safeStorage.setItem('gemini_api_key', customApiKey.trim());
       setApiKeyMissing(false);
+      setHabitsError(null);
       setShowSettings(false);
       toast.success('تم حفظ مفتاح API بنجاح');
     } else {
       safeStorage.removeItem('gemini_api_key');
-      setApiKeyMissing(!process.env.GEMINI_API_KEY);
+      setApiKeyMissing(!getApiKey());
       toast.error('تم مسح مفتاح API');
     }
   };
 
   const executeAsk = async (textToSubmit: string, imageToSubmit: string | null) => {
-    const apiKey = safeStorage.getItem('gemini_api_key') || process.env.GEMINI_API_KEY;
+    const apiKey = getApiKey();
     if (!apiKey) {
       setApiKeyMissing(true);
+      setShowSettings(true);
+      setMessages(prev => [
+        ...prev,
+        ...(textToSubmit.trim() ? [{ role: 'user' as const, content: textToSubmit.trim() }] : []),
+        {
+          role: 'assistant',
+          content: 'لتشغيل المحادثة الذكية، يرجى إضافة مفتاح API من زر الإعدادات بالأعلى أولاً.',
+          isKeyError: true,
+        },
+      ]);
+      toast.error('مفتاح API غير مضبوط');
       return;
     }
 
@@ -434,30 +489,55 @@ export default function Assistant() {
         }
       };
 
+      const analyzeSpendingHabitsDeclaration: FunctionDeclaration = {
+        name: 'analyzeSpendingHabits',
+        description: 'تحليل عادات الإنفاق الشخصية (أعلى الفئات استهلاكاً، أيام الذروة، المصاريف الصغيرة والمتكررة، وتجاوزات الميزانية) وتوليد بطاقة نصائح توفير مخصصة',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            timeframe: {
+              type: Type.STRING,
+              enum: ['month', '30d', '90d', 'all'],
+              description: 'الفترة الزمنية المطلوبة للتحليل (الافتراضي: month)'
+            }
+          }
+        }
+      };
+
+      const habitsSummary = buildHabitsContextSummary(activeContextMetrics, currency);
+
       const context = `
-        أنت مستشار مالي ذكي وخبير اقتصادي تونسي متخصص في التخطيط المالي والميزانيات العائلية.
+        أنت مستشار مالي شخصي ذكي وخبير في تحليل عادات الإنفاق والميزانيات بالواقع المعيشي التونسي.
         العملة: ${currency} (الدينار التونسي - TND).
         ملاحظة حاسمة: 1 دينار = 1000 مليم، لذا اعرض دائماً المبالغ بدقة المليمات بـ 3 أرقام بعد الفاصلة (مثال: 15.200 د.ت).
         تاريخ اليوم: ${new Date().toISOString().split('T')[0]}
         
         بيانات المستخدم المالية:
-        - الرصيد الإجمالي: ${totalBalance.toFixed(3)} TND
+        - الرصيد الإجمالي: ${totalBalance.toFixed(3)} ${currency}
         - الحسابات: ${JSON.stringify(accounts.map(a => ({ id: a.id, name: a.name, balance: a.balance })))}
         - الفئات: ${JSON.stringify(categories.map(c => ({ id: c.id, name: c.name, type: c.type })))}
         - الميزانية المحددة للشهر: ${budget?.amount ? budget.amount.toFixed(3) : 'غير محددة'}
-        - إجمالي المصاريف هذا الشهر: ${currentMonthTotalSpend.toFixed(3)} TND
+        - إجمالي المصاريف هذا الشهر: ${currentMonthTotalSpend.toFixed(3)} ${currency}
         - الأهداف: ${JSON.stringify(goals.map(g => ({ id: g.id, name: g.name, target: g.targetAmount, current: g.currentAmount })))}
-        - آخر 25 عملية صرف: ${JSON.stringify(expenses.filter(e => !e.isTransfer).slice(0, 25).map(e => ({
+
+        ${habitsSummary}
+
+        - آخر 30 عملية صرف: ${JSON.stringify(expenses.filter(e => !e.isTransfer).slice(0, 30).map(e => ({
+          id: e.id,
           amount: e.amount,
           note: e.note,
           category: categories.find(c => c.id === e.categoryId)?.name || 'أخرى',
-          date: e.date
+          date: e.date,
+          paymentMethod: e.paymentMethod,
+          mood: e.mood
         })))}
         
         تعليمات سلوك المستشار:
-        1. تحدث باللغة العربية الواضحة المشجعة، مع مراعاة الواقع المعيشي التونسي (قفة السوق، فواتير الستاغ والصوناد، مستلزمات وحليب الأطفال، أسعار المواد الاستهلاكية).
-        2. عند قراءة الفواتير أو الصور، استخرج المبالغ بدقة واعرضها واستدعِ دالة addExpense إذا كان واضحاً أن المستخدم يريد تسجيلها أو قدم له ملخصاً مع تأكيد.
-        3. استخدم أدوات Tools لإنشاء الرسوم البيانية وفحص الصحة المالية وخطط الادخار عندما يطلب المستخدم ذلك.
+        1. تحدث باللغة العربية الواضحة والعملية والمشجعة، مع مراعاة الواقع المعيشي التونسي.
+        2. استند دائماً إلى الأرقام الحقيقية من ملخص عادات الإنفاق أعلاه (الفئات الأعلى استهلاكاً، نسبها، أيام الذروة، المصاريف المتكررة والصغيرة). لا تخترع أرقاماً أو فئات غير موجودة.
+        3. إذا طلب المستخدم تحليل عادات إنفاقه أو معرفة أين تذهب أمواله أو نصائح مخصصة للتوفير، استدعِ أداة analyzeSpendingHabits بالإضافة إلى رد موجز وواضح.
+        4. عند قراءة الفواتير أو الصور، استخرج المبالغ بدقة واعرضها واستدعِ دالة addExpense إذا كان واضحاً أن المستخدم يريد تسجيلها.
+        5. استخدم أدوات generateChart و conductFinancialAudit و createSavingPlan عندما يطلب المستخدم ذلك.
       `;
 
       // Append user message to history
@@ -495,7 +575,8 @@ export default function Assistant() {
               addCategoryDeclaration, 
               generateChartDeclaration,
               conductFinancialAuditDeclaration,
-              createSavingPlanDeclaration
+              createSavingPlanDeclaration,
+              analyzeSpendingHabitsDeclaration
             ] 
           }],
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -506,6 +587,7 @@ export default function Assistant() {
       let chartData: any = undefined;
       let healthData: FinancialHealthAssessment | undefined = undefined;
       let planData: AISavingPlan | undefined = undefined;
+      let habitsData: AISpendingHabitsReport | undefined = undefined;
       let actionExecutedText = '';
 
       // Handle function calls
@@ -529,7 +611,8 @@ export default function Assistant() {
               amount: Number(args.amount),
               source: args.source || 'دخل إضافي',
               accountId: args.accountId || accounts[0]?.id || '1',
-              date: args.date || new Date().toISOString().split('T')[0]
+              date: args.date || new Date().toISOString().split('T')[0],
+              createdAt: new Date().toISOString(),
             });
             actionExecutedText += `\n\n✅ **تم تسجيل الدخل بنجاح**: ${formatCurrency(args.amount, currency)} - ${args.source}`;
           } else if (call.name === 'deleteExpense') {
@@ -555,12 +638,24 @@ export default function Assistant() {
             });
             actionExecutedText += `\n\n🚀 **تم إنشاء هدف الادخار**: "${args.name}" بمبلغ مستهدف ${formatCurrency(args.targetAmount, currency)}`;
           } else if (call.name === 'transferAccount') {
-            transferAccount(args.fromAccountId, args.toAccountId, Number(args.amount), args.date || new Date().toISOString().split('T')[0], args.note || 'تحويل مالي');
-            actionExecutedText += `\n\n🔄 **تم تحويل المبلغ**: ${formatCurrency(args.amount, currency)} بنجاح.`;
+            const fromAcc = accounts.find(a => a.id === args.fromAccountId);
+            const toAcc = accounts.find(a => a.id === args.toAccountId);
+            const transferAmt = Number(args.amount);
+            if (fromAcc && toAcc && transferAmt > 0) {
+              updateAccount(fromAcc.id, { balance: Number((fromAcc.balance - transferAmt).toFixed(3)) });
+              updateAccount(toAcc.id, { balance: Number((toAcc.balance + transferAmt).toFixed(3)) });
+              actionExecutedText += `\n\n🔄 **تم تحويل المبلغ**: ${formatCurrency(transferAmt, currency)} من ${fromAcc.name} إلى ${toAcc.name}.`;
+            } else {
+              actionExecutedText += '\n\n⚠️ تعذر إتمام التحويل لعدم تطابق الحسابات أو المبلغ.';
+            }
           } else if (call.name === 'addCategory') {
+            const mappedType =
+              args.type === 'saving' || args.type === 'want' || args.type === 'need'
+                ? args.type
+                : 'need';
             addCategory({
               name: args.name,
-              type: args.type || 'expense',
+              type: mappedType,
               color: args.color || '#6366f1',
               icon: args.icon || 'Tag'
             });
@@ -575,21 +670,61 @@ export default function Assistant() {
             healthData = await calculateFinancialHealth(expenses, income, budget || null, goals, accounts, categories, currency);
           } else if (call.name === 'createSavingPlan') {
             planData = await generateSavingPlanAI(args.goalName, Number(args.targetAmount), Number(args.timeframeMonths || 6), expenses, income, categories, currency);
+          } else if (call.name === 'analyzeSpendingHabits') {
+            const reqTf: HabitsTimeframe =
+              args.timeframe === '30d' || args.timeframe === '90d' || args.timeframe === 'all' || args.timeframe === 'month'
+                ? args.timeframe
+                : timeframe;
+            try {
+              habitsData = await analyzeSpendingHabitsAI(
+                expenses,
+                income,
+                categories,
+                budget || null,
+                goals,
+                firstDayOfMonth,
+                currency,
+                reqTf
+              );
+              setTimeframe(reqTf);
+              setHabitsReport(habitsData);
+              setHabitsError(null);
+            } catch (habitErr: any) {
+              if (habitErr?.message === 'NO_EXPENSES') {
+                actionExecutedText += '\n\nلا توجد مصاريف مسجلة في هذه الفترة بعد. سجّل بضع عمليات صرف وسأقوم بتحليل عاداتك واقتراح نصائح توفير مخصصة لك.';
+              } else {
+                throw habitErr;
+              }
+            }
           }
         }
         
-        // Append model's function call to history
-        chatHistoryRef.current.push({ role: 'model', parts: [{ functionCall: response.functionCalls[0] }] });
-        // Append function response to history
-        chatHistoryRef.current.push({ role: 'user', parts: [{ functionResponse: { name: response.functionCalls[0].name, response: { success: true } } }] });
+        // Append model's function calls and responses to history
+        chatHistoryRef.current.push({
+          role: 'model',
+          parts: response.functionCalls.map(fc => ({ functionCall: fc })),
+        });
+        chatHistoryRef.current.push({
+          role: 'user',
+          parts: response.functionCalls.map(fc => ({
+            functionResponse: { name: fc.name, response: { success: true } },
+          })),
+        });
         
-        const fullContent = (responseText ? `${responseText}\n` : '') + actionExecutedText;
+        const fullContent =
+          (responseText ? `${responseText}\n` : '') +
+          actionExecutedText ||
+          (habitsData
+            ? `### تحليل عادات الإنفاق (${habitsData.periodLabel})\n\n${habitsData.executiveSummary}`
+            : 'تم إتمام طلبك بنجاح.');
+
         setMessages(prev => [...prev, { 
           role: 'assistant', 
-          content: fullContent || 'تم إتمام طلبك بنجاح.', 
+          content: fullContent, 
           chart: chartData,
           healthAssessment: healthData,
-          savingPlan: planData
+          savingPlan: planData,
+          habitsReport: habitsData,
         }]);
       } else {
         // Append normal text response to history
@@ -615,8 +750,8 @@ export default function Assistant() {
         isKeyError = true;
       }
       
-      if (error?.message?.includes('429') || error?.message?.includes('RESOURCE_EXHAUSTED')) {
-        errorMessage = 'لقد بلغت الحد المؤقت للاستخدام المجاني لـ Gemini API. يمكنك إضافة مفتاح API خاص بك من الإعدادات لمتابعة الخدمة بلا انقطاع.';
+      if (error?.message?.includes('429') || error?.message?.includes('RESOURCE_EXHAUSTED') || error?.message === 'QUOTA_EXCEEDED') {
+        errorMessage = 'لقد بلغت الحد المؤقت للطلبات حالياً. يمكنك إضافة مفتاح API خاص بك من الإعدادات لمتابعة الخدمة بلا انقطاع.';
         isKeyError = true;
       }
       
@@ -655,6 +790,153 @@ export default function Assistant() {
     }
   };
 
+  const handleRunHabitsAnalysis = useCallback(
+    async (targetTf?: HabitsTimeframe, alsoPostToChat = false) => {
+      const tf = targetTf || timeframe;
+      const targetMetrics = computeSpendingHabits(
+        expenses,
+        categories,
+        budget || null,
+        firstDayOfMonth,
+        tf,
+        currency
+      );
+
+      if (targetMetrics.transactionCount === 0) {
+        if (alsoPostToChat) {
+          setMessages(prev => [
+            ...prev,
+            {
+              role: 'user',
+              content: 'حلل عادات إنفاقي الشخصية واقترح نصائح مخصصة للتوفير بناءً على الفئات الأكثر استهلاكاً.',
+            },
+            {
+              role: 'assistant',
+              content: `لا توجد مصاريف مسجلة في «${targetMetrics.periodLabel}» بعد. سجّل بضع عمليات صرف أو جرّب اختيار فترة زمنية أوسع من تبويب **تحليل العادات والتوفير**.`,
+            },
+          ]);
+        } else {
+          toast.error('سجّل بعض المصاريف أولاً لتحليل عادات إنفاقك.');
+        }
+        return;
+      }
+
+      setIsAnalyzingHabits(true);
+      setHabitsError(null);
+
+      if (alsoPostToChat) {
+        setIsLoading(true);
+        setMessages(prev => [
+          ...prev,
+          {
+            role: 'user',
+            content: 'حلل عادات إنفاقي الشخصية واقترح نصائح مخصصة للتوفير بناءً على الفئات الأكثر استهلاكاً.',
+          },
+        ]);
+      }
+
+      try {
+        const result = await analyzeSpendingHabitsAI(
+          expenses,
+          income,
+          categories,
+          budget || null,
+          goals,
+          firstDayOfMonth,
+          currency,
+          tf
+        );
+        setHabitsReport(result);
+        setTimeframe(tf);
+
+        if (alsoPostToChat) {
+          setMessages(prev => [
+            ...prev,
+            {
+              role: 'assistant',
+              content: `### تحليل عادات الإنفاق الشخصي (${result.periodLabel})\n\n${result.executiveSummary}`,
+              habitsReport: result,
+            },
+          ]);
+        }
+        toast.success('تم تحديث تحليل عادات الإنفاق بنجاح');
+      } catch (err: any) {
+        const msg = err?.message;
+        const mapped =
+          msg === 'API_KEY_MISSING'
+            ? {
+                code: 'API_KEY_MISSING' as const,
+                message: 'يرجى إضافة مفتاح API صالح من الإعدادات لتوليد التوصيات الذكية. يمكنك الاستمرار في استعراض الإحصائيات والرسوم البيانية الفعلية أدناه.',
+              }
+            : msg === 'QUOTA_EXCEEDED'
+            ? {
+                code: 'QUOTA_EXCEEDED' as const,
+                message: 'تم بلوغ الحد المؤقت للطلبات. يرجى المحاولة بعد قليل أو إدخال مفتاح API خاص بك من الإعدادات.',
+              }
+            : {
+                code: 'GENERIC' as const,
+                message: 'تعذر إتمام التحليل الذكي حالياً. تحقق من اتصالك بالإنترنت وأعد المحاولة.',
+              };
+        setHabitsError(mapped);
+        if (alsoPostToChat) {
+          setMessages(prev => [
+            ...prev,
+            {
+              role: 'assistant',
+              content: mapped.message,
+              isKeyError: mapped.code !== 'GENERIC',
+            },
+          ]);
+        }
+      } finally {
+        setIsAnalyzingHabits(false);
+        if (alsoPostToChat) setIsLoading(false);
+      }
+    },
+    [timeframe, expenses, categories, budget, firstDayOfMonth, currency, income, goals]
+  );
+
+  const handleApplyBudgetCap = (categoryId: string, categoryName: string, cap: number) => {
+    setBudget({
+      amount: budget?.amount || Math.max(cap, currentMonthTotalSpend),
+      month: currentMonth,
+      categoryBudgets: {
+        ...(budget?.categoryBudgets || {}),
+        [categoryId]: cap,
+      },
+    });
+    toast.success(`تم تعيين سقف ${formatCurrency(cap, currency)} لفئة ${categoryName}`);
+  };
+
+  const handleSaveChallengeAsGoal = (title: string, targetAmount: number) => {
+    const deadline = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+    addGoal({
+      name: title,
+      targetAmount,
+      currentAmount: 0,
+      deadline,
+      color: '#6366f1',
+      icon: 'Target',
+    });
+    toast.success(`تم حفظ "${title}" ضمن أهداف الادخار`);
+  };
+
+  const handleAskAboutCategory = (categoryName: string, spent: number, share: number) => {
+    setActiveTab('chat');
+    executeAsk(
+      `فئة "${categoryName}" تمثل ${share}% من مصاريفي (${formatCurrency(spent, currency)}). حلل تفاصيلها واقترح طرقاً عملية لتقليصها دون إرهاق يومي.`,
+      null
+    );
+  };
+
+  const handleAskAboutTip = (categoryName: string, headline: string, cutPercent: number) => {
+    setActiveTab('chat');
+    executeAsk(
+      `كيف أطبق نصيحة "${headline}" لتقليص فئة "${categoryName}" بنسبة ${cutPercent}% بخطة أسبوعية بسيطة؟`,
+      null
+    );
+  };
+
   return (
     <motion.div 
       initial={{ opacity: 0, y: 15 }}
@@ -662,13 +944,13 @@ export default function Assistant() {
       className="w-full max-w-full p-4 md:p-6 pb-36 flex flex-col min-h-screen"
     >
       <PageHeader
-        title="المستشار المالي الذكي (AI Advisor)"
-        subtitle="شريكك الذكي لتحليل المصاريف، قراءة الفواتير، وتحقيق الأمان المالي لعائلتك"
+        title="المستشار المالي الذكي"
+        subtitle="تحليل عادات إنفاقك الشخصية واقتراح نصائح توفير مخصصة بناءً على الفئات الأكثر استهلاكاً"
         action={
           <div className="flex items-center gap-2">
-            <span className="px-3 py-1 bg-violet-500/10 text-violet-600 dark:text-violet-400 text-xs font-black rounded-full border border-violet-500/20 flex items-center gap-1.5 shadow-xs">
-              <Sparkles size={13} className="text-violet-500 animate-pulse" />
-              <span>Gemini 3.7 Pro</span>
+            <span className="px-3 py-1 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs font-black rounded-full border border-emerald-500/20 flex items-center gap-1.5 shadow-xs">
+              <Sparkles size={13} className="text-emerald-500" />
+              <span>تحليل ذكي مخصص</span>
             </span>
             <button 
               onClick={() => { hapticFeedback('light'); setShowSettings(!showSettings); }}
@@ -691,14 +973,28 @@ export default function Assistant() {
           <span className="text-[10px] text-slate-400 font-bold block">مصاريف هذا الشهر</span>
           <span className="text-sm font-black text-rose-600 dark:text-rose-400 font-sans">{formatCurrency(currentMonthTotalSpend, currency)}</span>
         </div>
-        <div className="p-3.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs">
-          <span className="text-[10px] text-slate-400 font-bold block">الميزانية الشهرية</span>
-          <span className="text-sm font-black text-indigo-600 dark:text-indigo-400 font-sans">
-            {budget?.amount ? formatCurrency(budget.amount, currency) : 'غير محددة'}
-          </span>
-        </div>
         <button
-          onClick={handleAuditDirect}
+          type="button"
+          onClick={() => { hapticFeedback('light'); setActiveTab('habits'); }}
+          className="p-3.5 bg-white dark:bg-slate-900 hover:border-amber-400/60 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs text-right transition-colors cursor-pointer"
+        >
+          <span className="text-[10px] text-slate-400 font-bold flex items-center gap-1">
+            <Flame size={11} className="text-amber-500" />
+            أعلى فئة هذا الشهر
+          </span>
+          <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate block">
+            {topMonthCategory
+              ? `${topMonthCategory.categoryName} (${topMonthCategory.sharePercent}%)`
+              : budget?.amount
+              ? `ميزانية: ${formatCurrency(budget.amount, currency)}`
+              : 'لا توجد مصاريف'}
+          </span>
+        </button>
+        <button
+          onClick={() => {
+            setActiveTab('chat');
+            handleAuditDirect();
+          }}
           disabled={isLoading}
           className="p-3.5 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white rounded-2xl shadow-md shadow-indigo-500/15 flex items-center justify-between transition-all cursor-pointer active:scale-95 text-right disabled:opacity-50"
         >
@@ -707,6 +1003,48 @@ export default function Assistant() {
             <span className="text-xs font-black">العافية المالية 🩺</span>
           </div>
           <Activity size={18} className="animate-pulse" />
+        </button>
+      </div>
+
+      {/* Mode Switcher Tabs */}
+      <div className="mb-4 p-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          onClick={() => { hapticFeedback('light'); setActiveTab('chat'); }}
+          className={cn(
+            'py-2.5 px-4 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer',
+            activeTab === 'chat'
+              ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          )}
+        >
+          <MessageSquare size={16} />
+          <span>المحادثة الذكية</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { hapticFeedback('light'); setActiveTab('habits'); }}
+          className={cn(
+            'py-2.5 px-4 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer',
+            activeTab === 'habits'
+              ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          )}
+        >
+          <BarChart3 size={16} />
+          <span>تحليل العادات والتوفير</span>
+          {habitsReport && (
+            <span
+              className={cn(
+                'px-2 py-0.5 rounded-full text-[10px] font-sans font-black',
+                activeTab === 'habits'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+              )}
+            >
+              {habitsReport.spendingPersonality.score}
+            </span>
+          )}
         </button>
       </div>
 
@@ -763,7 +1101,28 @@ export default function Assistant() {
         )}
       </AnimatePresence>
 
-      {/* Main Chat Container */}
+      {activeTab === 'habits' ? (
+        <SpendingHabitsPanel
+          metrics={habitsMetrics}
+          timeframe={timeframe}
+          onTimeframeChange={(tf) => {
+            setTimeframe(tf);
+            setHabitsError(null);
+          }}
+          report={habitsReport}
+          isAnalyzing={isAnalyzingHabits}
+          analysisError={habitsError}
+          currency={currency}
+          onRunAnalysis={() => handleRunHabitsAnalysis(timeframe, false)}
+          onOpenSettings={() => setShowSettings(true)}
+          onAskAboutCategory={handleAskAboutCategory}
+          onAskAboutTip={handleAskAboutTip}
+          onApplyBudgetCap={handleApplyBudgetCap}
+          onSaveChallengeAsGoal={handleSaveChallengeAsGoal}
+          onAddFirstExpense={() => setIsAddModalOpen(true)}
+        />
+      ) : (
+      /* Main Chat Container */
       <div className="flex-1 flex flex-col bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200/80 dark:border-slate-800 shadow-lg overflow-hidden relative min-h-[560px]">
         {/* Chat Top Bar */}
         <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50 backdrop-blur-md z-10">
@@ -772,19 +1131,32 @@ export default function Assistant() {
               <Sparkles size={20} className="animate-pulse" />
             </div>
             <div>
-              <h2 className="text-sm font-black text-slate-900 dark:text-white">المستشار المالي التونسي</h2>
+              <h2 className="text-sm font-black text-slate-900 dark:text-white">المساعد المالي الشخصي</h2>
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span className="text-[10px] font-bold text-slate-400">جاهز للاستشارة والتحليل</span>
+                <span className="text-[10px] font-bold text-slate-400">
+                  {activeContextMetrics.transactionCount > 0
+                    ? `يحلل ${activeContextMetrics.transactionCount} عملية (${activeContextMetrics.periodLabel})`
+                    : 'جاهز للاستشارة والتحليل'}
+                </span>
               </div>
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleRunHabitsAnalysis(timeframe, true)}
+              disabled={isLoading || isAnalyzingHabits}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 text-[11px] font-black hover:bg-emerald-100 dark:hover:bg-emerald-950/70 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <BarChart3 size={14} />
+              <span>تحليل سريع للعادات</span>
+            </button>
             <button 
               onClick={() => {
                 setMessages([{ 
                   role: 'assistant', 
-                  content: 'تم بدء محادثة جديدة! كيف يمكنني مساعدتك مالياً اليوم؟' 
+                  content: 'تم بدء محادثة جديدة! كيف يمكنني مساعدتك في إدارة مصاريفك اليوم؟' 
                 }]);
                 chatHistoryRef.current = [];
                 hapticFeedback('warning');
@@ -798,22 +1170,28 @@ export default function Assistant() {
           </div>
         </div>
 
-        {/* Quick Topic Chips */}
+        {/* Dynamic Quick Topic Chips */}
         <div className="px-6 py-2.5 bg-slate-50/70 dark:bg-slate-950/40 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2 overflow-x-auto scrollbar-hide text-xs">
-          <span className="text-[10px] font-black text-slate-400 shrink-0">مقترحات:</span>
-          {[
-            { label: '🩺 فحص الصحة المالية', prompt: 'قم بإجراء فحص شامل وتدقيق للصحة المالية الحالية مع تحديد الدرجة وخطة العمل' },
-            { label: '🛒 ترشيد قفة الأسبوع', prompt: 'كيف يمكنني تقليص نفقات قفة الأسبوع والمشتريات الاستهلاكية بنسبة 20%؟' },
-            { label: '👶 ميزانية البيبي', prompt: 'حلل نفقات ومستلزمات البيبي واقترح أفضل سبل التوفير وشراء الجملة في تونس' },
-            { label: '⚡ تخفيض فاتورة STEG', prompt: 'ما هي أهم النصائح العملية لتخفيض فاتورة الكهرباء والغاز (الستاغ) في المنزل؟' },
-            { label: '📊 تحليل مصاريف الشهر', prompt: 'اعرض رسماً بيانياً يوضح توزيع مصاريف هذا الشهر حسب الفئات مع نصائح للترشيد' },
-            { label: '🎯 خطة ادخار 300 د.ت', prompt: 'أريد خطة ادخار ذكية لتوفير 300 دينار خلال 3 أشهر. من أي فئات يمكنني الاقتطاع؟' }
-          ].map((chip, idx) => (
+          <span className="text-[10px] font-black text-slate-400 shrink-0">مقترحات لك:</span>
+          {quickPrompts.map((chip, idx) => (
             <button
               key={idx}
-              onClick={() => triggerPrompt(chip.prompt)}
-              disabled={isLoading}
-              className="px-3 py-1 bg-white dark:bg-slate-800 hover:bg-violet-50 dark:hover:bg-violet-950/40 hover:text-violet-600 dark:hover:text-violet-400 text-slate-600 dark:text-slate-300 rounded-full border border-slate-200 dark:border-slate-700 whitespace-nowrap text-[11px] font-bold transition-all shrink-0 cursor-pointer shadow-xs disabled:opacity-50"
+              onClick={() => {
+                if (chip.action === 'habits') {
+                  handleRunHabitsAnalysis(timeframe, true);
+                } else if (chip.action === 'audit') {
+                  handleAuditDirect();
+                } else {
+                  triggerPrompt(chip.prompt);
+                }
+              }}
+              disabled={isLoading || isAnalyzingHabits}
+              className={cn(
+                'px-3 py-1 rounded-full border whitespace-nowrap text-[11px] font-bold transition-all shrink-0 cursor-pointer shadow-xs disabled:opacity-50',
+                chip.action === 'habits'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
+                  : 'bg-white dark:bg-slate-800 hover:bg-violet-50 dark:hover:bg-violet-950/40 hover:text-violet-600 dark:hover:text-violet-400 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+              )}
             >
               {chip.label}
             </button>
@@ -841,8 +1219,8 @@ export default function Assistant() {
                 {/* Assistant message content */}
                 {msg.role === 'assistant' ? (
                   <div className="space-y-4">
-                    <div className="prose prose-sm dark:prose-invert max-w-none font-medium leading-relaxed">
-                      <div className="whitespace-pre-wrap">{msg.content}</div>
+                    <div className="max-w-none font-medium leading-relaxed">
+                      <FormattedText content={msg.content} />
                     </div>
 
                     {/* Speech Playback Action */}
@@ -866,6 +1244,20 @@ export default function Assistant() {
 
                       <span className="text-[9px] font-black text-slate-400">المستشار المالي</span>
                     </div>
+
+                    {/* Embedded Spending Habits Report Card */}
+                    {msg.habitsReport && (
+                      <HabitsReportCard
+                        report={msg.habitsReport}
+                        currency={currency}
+                        onOpenFullReport={() => {
+                          setHabitsReport(msg.habitsReport!);
+                          setTimeframe(msg.habitsReport!.timeframe);
+                          setActiveTab('habits');
+                        }}
+                        onApplyBudgetCap={handleApplyBudgetCap}
+                      />
+                    )}
 
                     {/* Embedded Health Assessment Card */}
                     {msg.healthAssessment && (
@@ -1183,10 +1575,11 @@ export default function Assistant() {
           </form>
 
           <p className="text-center text-[10px] font-bold text-slate-400 mt-2.5">
-            المساعد مدعوم بـ Gemini 3.7 Pro مع تحليلات تراعي الاقتصاد التونسي والمصاريف العائلية.
+            مساعد مالي ذكي يحلل عادات إنفاقك الشخصية ويقترح نصائح توفير عملية بالدينار التونسي.
           </p>
         </div>
       </div>
+      )}
     </motion.div>
   );
 }

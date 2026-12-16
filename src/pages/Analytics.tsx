@@ -1,18 +1,17 @@
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useLocation } from 'react-router-dom';
 import { useAppContext } from '../store/AppContext';
-import { cn, formatCurrency, hapticFeedback, getBudgetRange, getBudgetMonth, safeStorage } from '../utils';
+import { cn, hapticFeedback, getBudgetRange, getBudgetMonth, safeStorage } from '../utils';
 import { 
   format, 
   parseISO, 
   eachDayOfInterval, 
   startOfYear, 
   endOfYear, 
-  eachMonthOfInterval, 
   subDays,
   subMonths,
   startOfMonth,
-  endOfMonth
+  differenceInDays
 } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { motion, AnimatePresence, Variants } from 'motion/react';
@@ -23,10 +22,19 @@ import {
   Sparkles,
   BarChart3,
   ChevronRight,
-  ChevronLeft
+  ChevronLeft,
+  GitCompareArrows,
+  Download
 } from 'lucide-react';
 import { useWindowSize } from '../hooks/useWindowSize';
 import { useBehavioralEngine } from '../hooks/useBehavioralEngine';
+import {
+  buildCategoryBreakdown,
+  getExpenseDate,
+  getIncomeDate,
+  isSavingExpense,
+  parseMonthKey
+} from '../utils/monthlyAnalytics';
 
 import PageHeader from '../components/ui/PageHeader';
 import { SeptemberToAugustBanner } from '../components/SeptemberToAugustBanner';
@@ -34,11 +42,15 @@ import { SmartMonthAdviceBanner } from '../components/analytics/SmartMonthAdvice
 import { AnalyticsHighlightCard } from '../components/analytics/AnalyticsHighlightCard';
 import { OverviewSection } from '../components/analytics/OverviewSection';
 import { BudgetSection } from '../components/analytics/BudgetSection';
-import { ChartsSection } from '../components/analytics/ChartsSection';
+import { ChartsSection, ChartSubTab } from '../components/analytics/ChartsSection';
+import { MonthlyComparisonSection } from '../components/analytics/MonthlyComparisonSection';
 import { WeeklySection } from '../components/analytics/WeeklySection';
 import { AISavingsAdvisor } from '../components/analytics/AISavingsAdvisor';
+import { ExportReportModal } from '../components/ExportReportModal';
 
 type PeriodPreset = 'this_month' | 'last_month' | 'last_3_months' | 'this_year' | 'custom';
+type AnalyticsTab = 'overview' | 'charts' | 'compare' | 'ai_savings' | 'budget' | 'weekly';
+const VALID_TABS: AnalyticsTab[] = ['overview', 'charts', 'compare', 'ai_savings', 'budget', 'weekly'];
 
 // Static animation variants defined outside component to preserve stable object references for memoized children
 const containerVariants: Variants = {
@@ -60,7 +72,18 @@ const PERIOD_PRESETS: { id: PeriodPreset; label: string }[] = [
 ];
 
 const Analytics = () => {
-  const { expenses, income = [], categories, currency, budgets, dailyBudget, firstDayOfMonth, aiInsights } = useAppContext();
+  const {
+    expenses,
+    income = [],
+    categories,
+    currency,
+    budgets = [],
+    goals = [],
+    dailyBudget,
+    firstDayOfMonth,
+    aiInsights,
+    setIsAddModalOpen
+  } = useAppContext();
   const { width } = useWindowSize();
   const { insights } = useBehavioralEngine();
 
@@ -80,31 +103,36 @@ const Analytics = () => {
     safeStorage.setItem('masarifi_analytics_selected_month', val);
   }, []);
 
+  const handleSelectMonthKey = useCallback((monthKey: string) => {
+    const current = getBudgetMonth(new Date(), firstDayOfMonth);
+    const prev = format(subMonths(parseMonthKey(current), 1), 'yyyy-MM');
+    updateSelectedMonth(monthKey);
+    if (monthKey === current) setPeriodPreset('this_month');
+    else if (monthKey === prev) setPeriodPreset('last_month');
+    else setPeriodPreset('custom');
+  }, [firstDayOfMonth, updateSelectedMonth]);
+
   const [startDate, setStartDate] = useState(() => format(startOfMonth(new Date()), 'yyyy-MM-dd'));
   const [endDate, setEndDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   
   const [searchParams] = useSearchParams();
   const location = useLocation();
-  const [isReady, setIsReady] = useState(false);
-  const [activeTab, setActiveTab] = useState<'overview' | 'ai_savings' | 'charts' | 'budget' | 'weekly'>(() => {
+  const [activeTab, setActiveTab] = useState<AnalyticsTab>(() => {
     const tabParam = new URLSearchParams(window.location.search).get('tab') || 
                      new URLSearchParams(window.location.hash.split('?')[1] || '').get('tab');
-    if (tabParam && ['overview', 'ai_savings', 'charts', 'budget', 'weekly'].includes(tabParam)) {
-      return tabParam as 'overview' | 'ai_savings' | 'charts' | 'budget' | 'weekly';
+    if (tabParam && VALID_TABS.includes(tabParam as AnalyticsTab)) {
+      return tabParam as AnalyticsTab;
     }
     return 'overview';
   });
-  const [chartSubTab, setChartSubTab] = useState<'daily' | 'monthly' | 'cumulative'>('daily');
-
-  const handleSetChartSubTab = useCallback((tab: 'daily' | 'monthly' | 'cumulative') => {
-    setChartSubTab(tab);
-  }, []);
+  const [chartSubTab, setChartSubTab] = useState<ChartSubTab>('monthly');
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   // React to search params or location state changes
   useEffect(() => {
-    const tabParam = searchParams.get('tab') || (location.state as any)?.tab;
-    if (tabParam && ['overview', 'ai_savings', 'charts', 'budget', 'weekly'].includes(tabParam)) {
-      setActiveTab(tabParam as any);
+    const tabParam = searchParams.get('tab') || (location.state as { tab?: string } | null)?.tab;
+    if (tabParam && VALID_TABS.includes(tabParam as AnalyticsTab)) {
+      setActiveTab(tabParam as AnalyticsTab);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [searchParams, location.state]);
@@ -135,34 +163,31 @@ const Analytics = () => {
 
   const handlePrevMonth = useCallback(() => {
     try {
-      const d = parseISO(`${selectedMonth}-01`);
-      const prev = subMonths(d, 1);
-      updateSelectedMonth(format(prev, 'yyyy-MM'));
-      setPeriodPreset('custom');
+      const prev = subMonths(parseMonthKey(selectedMonth), 1);
+      handleSelectMonthKey(format(prev, 'yyyy-MM'));
       hapticFeedback('light');
     } catch {}
-  }, [selectedMonth, updateSelectedMonth]);
+  }, [selectedMonth, handleSelectMonthKey]);
 
   const handleNextMonth = useCallback(() => {
     try {
-      const d = parseISO(`${selectedMonth}-01`);
-      const next = subMonths(d, -1);
-      updateSelectedMonth(format(next, 'yyyy-MM'));
-      setPeriodPreset('custom');
+      const next = subMonths(parseMonthKey(selectedMonth), -1);
+      handleSelectMonthKey(format(next, 'yyyy-MM'));
       hapticFeedback('light');
     } catch {}
-  }, [selectedMonth, updateSelectedMonth]);
+  }, [selectedMonth, handleSelectMonthKey]);
 
   // Handle Preset Changes
   const handlePresetSelect = useCallback((preset: PeriodPreset) => {
     hapticFeedback('light');
     setPeriodPreset(preset);
     const now = new Date();
+    const currentBudgetMonth = getBudgetMonth(now, firstDayOfMonth);
 
     if (preset === 'this_month') {
-      updateSelectedMonth(format(now, 'yyyy-MM'));
+      updateSelectedMonth(currentBudgetMonth);
     } else if (preset === 'last_month') {
-      const prev = subMonths(now, 1);
+      const prev = subMonths(parseMonthKey(currentBudgetMonth), 1);
       updateSelectedMonth(format(prev, 'yyyy-MM'));
     } else if (preset === 'last_3_months') {
       setStartDate(format(subMonths(now, 3), 'yyyy-MM-dd'));
@@ -171,78 +196,68 @@ const Analytics = () => {
       setStartDate(format(startOfYear(now), 'yyyy-MM-dd'));
       setEndDate(format(endOfYear(now), 'yyyy-MM-dd'));
     }
-  }, [updateSelectedMonth]);
-
-  useEffect(() => {
-    setIsReady(false);
-    const timer = setTimeout(() => {
-      setIsReady(true);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [periodPreset, selectedMonth, startDate, endDate, expenses.length, income.length]);
+  }, [updateSelectedMonth, firstDayOfMonth]);
 
   const dateRange = useMemo(() => {
     if (periodPreset === 'this_month' || periodPreset === 'last_month' || periodPreset === 'custom') {
       try {
-        const [year, month] = selectedMonth.split('-').map(Number);
-        const budgetMonthDate = new Date(year, month - 1, 1);
-        const start = startOfMonth(budgetMonthDate);
-        const end = endOfMonth(budgetMonthDate);
-        start.setHours(0, 0, 0, 0);
-        end.setHours(23, 59, 59, 999);
-        return { start, end };
+        return getBudgetRange(selectedMonth, firstDayOfMonth);
       } catch {
-        const now = new Date();
-        const start = startOfMonth(now);
-        const end = endOfMonth(now);
-        start.setHours(0, 0, 0, 0);
-        end.setHours(23, 59, 59, 999);
-        return { start, end };
+        return getBudgetRange(getBudgetMonth(new Date(), firstDayOfMonth), firstDayOfMonth);
       }
-    } else {
-      return {
-        start: parseISO(startDate),
-        end: parseISO(endDate)
-      };
     }
-  }, [periodPreset, selectedMonth, startDate, endDate]);
+    const start = parseISO(startDate);
+    const end = parseISO(endDate);
+    start.setHours(0, 0, 0, 0);
+    end.setHours(23, 59, 59, 999);
+    return { start, end };
+  }, [periodPreset, selectedMonth, firstDayOfMonth, startDate, endDate]);
 
-  const filteredExpenses = useMemo(() => {
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, (typeof categories)[number]>();
+    categories.forEach((c) => map.set(c.id, c));
+    return map;
+  }, [categories]);
+
+  const filteredExpensesInRange = useMemo(() => {
     const { start, end } = dateRange;
     return expenses.filter(e => {
-      if (e.isTransfer) return false;
-      const d = e.parsedDate || parseISO(e.date);
+      const d = getExpenseDate(e);
       return d >= start && d <= end;
     });
   }, [expenses, dateRange]);
+
+  // All non-transfer outflows (including saving-category deposits) for 50/30/20 budget breakdown
+  const filteredNonTransferExpenses = useMemo(
+    () => filteredExpensesInRange.filter(e => !e.isTransfer),
+    [filteredExpensesInRange]
+  );
+
+  // Actual consumption expenses (excludes transfers and dedicated goal/saving deposits)
+  const filteredExpenses = useMemo(
+    () => filteredExpensesInRange.filter(e => !e.isTransfer && !isSavingExpense(e, categoryMap)),
+    [filteredExpensesInRange, categoryMap]
+  );
 
   const filteredIncome = useMemo(() => {
     const { start, end } = dateRange;
     return income.filter(i => {
       if (i.isTransfer) return false;
-      const d = i.parsedDate || parseISO(i.date);
+      const d = getIncomeDate(i);
       return d >= start && d <= end;
     });
   }, [income, dateRange]);
 
-  const totalMonthlyExpense = useMemo(() => filteredExpenses.reduce((sum, e) => sum + e.amount, 0), [filteredExpenses]);
+  const categoryBreakdown = useMemo(
+    () => buildCategoryBreakdown(filteredExpensesInRange, categories, budget),
+    [filteredExpensesInRange, categories, budget]
+  );
+
+  const totalMonthlyExpense = categoryBreakdown.totalConsumption;
+  const totalDedicatedSavings = categoryBreakdown.totalDedicatedSavings;
   const totalMonthlyIncome = useMemo(() => filteredIncome.reduce((sum, i) => sum + i.amount, 0), [filteredIncome]);
   const netBalance = useMemo(() => totalMonthlyIncome - totalMonthlyExpense, [totalMonthlyIncome, totalMonthlyExpense]);
-
-  const categoryData = useMemo(() => {
-    const categorySums = filteredExpenses.reduce((acc, e) => {
-      acc[e.categoryId] = (acc[e.categoryId] || 0) + e.amount;
-      return acc;
-    }, {} as Record<string, number>);
-
-    return categories.map(cat => ({
-      id: cat.id,
-      name: cat.name,
-      value: categorySums[cat.id] || 0,
-      color: cat.color,
-      icon: cat.icon
-    })).filter(d => d.value > 0).sort((a, b) => b.value - a.value);
-  }, [filteredExpenses, categories]);
+  const categoryData = categoryBreakdown.items;
 
   const incomeSourceData = useMemo(() => {
     const sourceSums = filteredIncome.reduce((acc, i) => {
@@ -266,32 +281,47 @@ const Analytics = () => {
   const dailyData = useMemo(() => {
     try {
       const days = eachDayOfInterval({ start: dateRange.start, end: dateRange.end });
-      
-      const expenseMap = filteredExpenses.reduce((acc, e) => {
-        const dateStr = e.date.split('T')[0];
-        acc[dateStr] = (acc[dateStr] || 0) + e.amount;
-        return acc;
-      }, {} as Record<string, number>);
+      const isLongRange = days.length > 35;
 
-      const incomeMap = filteredIncome.reduce((acc, i) => {
-        const dateStr = i.date.split('T')[0];
-        acc[dateStr] = (acc[dateStr] || 0) + i.amount;
-        return acc;
-      }, {} as Record<string, number>);
+      const expenseMap: Record<string, number> = {};
+      const savingsMap: Record<string, number> = {};
+
+      filteredExpensesInRange.forEach((e) => {
+        const key = format(getExpenseDate(e), 'yyyy-MM-dd');
+        const saving = isSavingExpense(e, categoryMap);
+        if (saving) {
+          savingsMap[key] = (savingsMap[key] || 0) + e.amount;
+        } else if (!e.isTransfer) {
+          expenseMap[key] = (expenseMap[key] || 0) + e.amount;
+        }
+      });
+
+      const incomeMap: Record<string, number> = {};
+      filteredIncome.forEach((i) => {
+        const key = format(getIncomeDate(i), 'yyyy-MM-dd');
+        incomeMap[key] = (incomeMap[key] || 0) + i.amount;
+      });
 
       return days.map(day => {
         const dateStr = format(day, 'yyyy-MM-dd');
         return {
-          date: format(day, 'dd', { locale: ar }),
-          fullDate: format(day, 'dd MMMM', { locale: ar }),
+          isoDate: dateStr,
+          date: format(day, isLongRange ? 'dd/MM' : 'dd', { locale: ar }),
+          fullDate: format(day, 'dd MMMM yyyy', { locale: ar }),
           expenseAmount: expenseMap[dateStr] || 0,
-          incomeAmount: incomeMap[dateStr] || 0
+          incomeAmount: incomeMap[dateStr] || 0,
+          savingsAmount: savingsMap[dateStr] || 0,
         };
       });
     } catch {
       return [];
     }
-  }, [filteredExpenses, filteredIncome, dateRange]);
+  }, [filteredExpensesInRange, filteredIncome, dateRange, categoryMap]);
+
+  const elapsedDailyData = useMemo(() => {
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    return dailyData.filter((d) => d.isoDate <= todayStr);
+  }, [dailyData]);
 
   const highestExpenseDay = useMemo(() => {
     if (dailyData.length === 0) return { date: '-', expenseAmount: 0, fullDate: '-' };
@@ -302,15 +332,16 @@ const Analytics = () => {
     return max;
   }, [dailyData]);
 
-  const averageDailyExpense = useMemo(() => 
-    totalMonthlyExpense / (dailyData.length || 1), 
-  [totalMonthlyExpense, dailyData.length]);
+  const averageDailyExpense = useMemo(() => {
+    const divisor = elapsedDailyData.length > 0 ? elapsedDailyData.length : dailyData.length || 1;
+    return totalMonthlyExpense / divisor;
+  }, [totalMonthlyExpense, elapsedDailyData.length, dailyData.length]);
 
   const dailyPerformance = useMemo(() => {
     const expenseMap: Record<string, number> = {};
     expenses.forEach(e => {
-      if (e.isTransfer) return;
-      const dateStr = e.date.split('T')[0];
+      if (e.isTransfer || isSavingExpense(e, categoryMap)) return;
+      const dateStr = format(getExpenseDate(e), 'yyyy-MM-dd');
       expenseMap[dateStr] = (expenseMap[dateStr] || 0) + e.amount;
     });
 
@@ -336,53 +367,45 @@ const Analytics = () => {
       avgDailySpending,
       performanceScore: Math.max(0, 100 - (overBudgetDays * 3.33))
     };
-  }, [expenses, dailyBudget]);
+  }, [expenses, dailyBudget, categoryMap]);
 
   const noSpendDaysCount = useMemo(() => {
-    return dailyData.filter(d => d.expenseAmount === 0).length;
-  }, [dailyData]);
+    return elapsedDailyData.filter(d => d.expenseAmount === 0).length;
+  }, [elapsedDailyData]);
 
   const prevMonthDateRange = useMemo(() => {
     if (periodPreset === 'this_month' || periodPreset === 'last_month' || periodPreset === 'custom') {
       try {
-        const [year, month] = selectedMonth.split('-').map(Number);
-        const prevMonthDate = subMonths(new Date(year, month - 1, 1), 1);
-        const start = startOfMonth(prevMonthDate);
-        const end = endOfMonth(prevMonthDate);
-        start.setHours(0, 0, 0, 0);
-        end.setHours(23, 59, 59, 999);
-        return { start, end };
+        const prevMonthKey = format(subMonths(parseMonthKey(selectedMonth), 1), 'yyyy-MM');
+        return getBudgetRange(prevMonthKey, firstDayOfMonth);
       } catch {
-        const prev = subMonths(new Date(), 1);
-        const start = startOfMonth(prev);
-        const end = endOfMonth(prev);
-        start.setHours(0, 0, 0, 0);
-        end.setHours(23, 59, 59, 999);
-        return { start, end };
+        const prevMonthKey = format(subMonths(parseMonthKey(getBudgetMonth(new Date(), firstDayOfMonth)), 1), 'yyyy-MM');
+        return getBudgetRange(prevMonthKey, firstDayOfMonth);
       }
     }
     
-    const duration = dateRange.end.getTime() - dateRange.start.getTime();
-    return {
-      start: new Date(dateRange.start.getTime() - duration),
-      end: new Date(dateRange.end.getTime() - duration)
-    };
-  }, [dateRange, periodPreset, selectedMonth]);
+    const spanDays = Math.max(1, differenceInDays(dateRange.end, dateRange.start) + 1);
+    const prevEnd = subDays(dateRange.start, 1);
+    const prevStart = subDays(prevEnd, spanDays - 1);
+    prevStart.setHours(0, 0, 0, 0);
+    prevEnd.setHours(23, 59, 59, 999);
+    return { start: prevStart, end: prevEnd };
+  }, [dateRange, periodPreset, selectedMonth, firstDayOfMonth]);
 
   const prevMonthExpenses = useMemo(() => {
     const { start, end } = prevMonthDateRange;
     return expenses.filter(e => {
-      if (e.isTransfer) return false;
-      const d = e.parsedDate || parseISO(e.date);
+      if (e.isTransfer || isSavingExpense(e, categoryMap)) return false;
+      const d = getExpenseDate(e);
       return d >= start && d <= end;
     }).reduce((sum, e) => sum + e.amount, 0);
-  }, [expenses, prevMonthDateRange]);
+  }, [expenses, prevMonthDateRange, categoryMap]);
 
   const prevMonthIncome = useMemo(() => {
     const { start, end } = prevMonthDateRange;
     return income.filter(i => {
       if (i.isTransfer) return false;
-      const d = i.parsedDate || parseISO(i.date);
+      const d = getIncomeDate(i);
       return d >= start && d <= end;
     }).reduce((sum, i) => sum + i.amount, 0);
   }, [income, prevMonthDateRange]);
@@ -394,42 +417,6 @@ const Analytics = () => {
   const incomeDiff = useMemo(() => 
     prevMonthIncome > 0 ? ((totalMonthlyIncome - prevMonthIncome) / prevMonthIncome) * 100 : 0,
   [totalMonthlyIncome, prevMonthIncome]);
-
-  const monthlyData = useMemo(() => {
-    const yearStart = startOfYear(new Date());
-    const yearEnd = endOfYear(new Date());
-    const months = eachMonthOfInterval({ start: yearStart, end: yearEnd });
-    
-    const expenseMap = expenses.reduce((acc, e) => {
-      if (e.isTransfer) return acc;
-      const d = e.parsedDate || parseISO(e.date);
-      const m = format(d, 'yyyy-MM');
-      acc[m] = (acc[m] || 0) + e.amount;
-      return acc;
-    }, {} as Record<string, number>);
-
-    const incomeMap = income.reduce((acc, i) => {
-      if (i.isTransfer) return acc;
-      const d = i.parsedDate || parseISO(i.date);
-      const m = format(d, 'yyyy-MM');
-      acc[m] = (acc[m] || 0) + i.amount;
-      return acc;
-    }, {} as Record<string, number>);
-
-    return months.map(month => {
-      const monthStr = format(month, 'yyyy-MM');
-      const expenseAmount = expenseMap[monthStr] || 0;
-      const incomeAmount = incomeMap[monthStr] || 0;
-      
-      return {
-        month: format(month, 'MMM', { locale: ar }),
-        fullMonth: format(month, 'MMMM yyyy', { locale: ar }),
-        expense: expenseAmount,
-        income: incomeAmount,
-        net: incomeAmount - expenseAmount
-      };
-    });
-  }, [expenses, income]);
 
   return (
     <motion.div 
@@ -503,6 +490,18 @@ const Analytics = () => {
                 </button>
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                hapticFeedback('light');
+                setIsExportModalOpen(true);
+              }}
+              className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs shadow-emerald-600/20 transition-all cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Download size={14} />
+              <span>تصدير التقرير</span>
+            </button>
           </div>
         }
       />
@@ -542,18 +541,19 @@ const Analytics = () => {
         itemVariants={itemVariants}
       />
 
-      {/* 3. Unified Refined 4-Tab Navigation Bar with Full Mobile Horizontal Scroll Support */}
+      {/* 3. Unified Refined Tab Navigation Bar with Full Mobile Horizontal Scroll Support */}
       <motion.div 
         variants={itemVariants} 
         className="w-full max-w-full overflow-x-auto no-scrollbar py-0.5"
       >
-        <div className="flex items-center gap-1.5 p-1.5 bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-xl rounded-2xl border border-slate-200/50 dark:border-slate-700/50 min-w-full sm:min-w-0 sm:max-w-3xl sm:mx-auto">
+        <div className="flex items-center gap-1.5 p-1.5 bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-xl rounded-2xl border border-slate-200/50 dark:border-slate-700/50 min-w-full sm:min-w-0 sm:max-w-5xl sm:mx-auto">
           {[
-            { id: 'overview', label: 'النظرة التنفيذية', icon: Activity },
-            { id: 'ai_savings', label: 'مستشار التوفير الذكي ✨', icon: Sparkles },
-            { id: 'charts', label: 'الرسوم والتدفقات', icon: BarChart3 },
-            { id: 'budget', label: 'هيكل الميزانية والنفقات', icon: Target },
-            { id: 'weekly', label: 'المقارنة الأسبوعية', icon: Calendar }
+            { id: 'overview' as const, label: 'النظرة التنفيذية', icon: Activity },
+            { id: 'charts' as const, label: 'الرسوم والتدفقات', icon: BarChart3 },
+            { id: 'compare' as const, label: 'المقارنة الشهرية', icon: GitCompareArrows },
+            { id: 'ai_savings' as const, label: 'مستشار التوفير', icon: Sparkles },
+            { id: 'budget' as const, label: 'هيكل الميزانية', icon: Target },
+            { id: 'weekly' as const, label: 'المقارنة الأسبوعية', icon: Calendar }
           ].map(tab => {
             const Icon = tab.icon;
             return (
@@ -561,10 +561,10 @@ const Analytics = () => {
                 key={tab.id}
                 onClick={() => {
                   hapticFeedback('light');
-                  setActiveTab(tab.id as any);
+                  setActiveTab(tab.id);
                 }}
                 className={cn(
-                  "flex-1 min-w-[130px] sm:min-w-0 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0",
+                  "flex-1 min-w-[125px] sm:min-w-0 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0",
                   activeTab === tab.id 
                     ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-black" 
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400 font-semibold"
@@ -611,8 +611,17 @@ const Analytics = () => {
                 overBudgetDaysCount={dailyPerformance.overBudgetDays}
                 noSpendDaysCount={noSpendDaysCount}
                 expenses={expenses}
+                income={income}
                 categories={categories}
+                budgets={budgets}
+                goals={goals}
                 budget={budget}
+                selectedMonth={selectedMonth}
+                firstDayOfMonth={firstDayOfMonth}
+                onSelectMonth={handleSelectMonthKey}
+                onOpenCharts={() => setActiveTab('charts')}
+                onOpenCompare={() => setActiveTab('compare')}
+                onAddExpense={() => setIsAddModalOpen(true)}
               />
             )}
 
@@ -632,18 +641,40 @@ const Analytics = () => {
               <ChartsSection
                 chartSubTab={chartSubTab}
                 setChartSubTab={setChartSubTab}
-                isReady={isReady}
                 dailyData={dailyData}
-                monthlyData={monthlyData}
-                dailyPerformance={dailyPerformance}
                 categoryData={categoryData}
+                byTypeTotals={categoryBreakdown.byType}
                 incomeSourceData={incomeSourceData}
                 totalMonthlyExpense={totalMonthlyExpense}
+                totalDedicatedSavings={totalDedicatedSavings}
                 totalMonthlyIncome={totalMonthlyIncome}
                 dailyBudget={dailyBudget}
                 currency={currency}
                 width={width}
-                itemVariants={itemVariants}
+                expenses={expenses}
+                income={income}
+                categories={categories}
+                budgets={budgets}
+                goals={goals}
+                budget={budget}
+                selectedMonth={selectedMonth}
+                firstDayOfMonth={firstDayOfMonth}
+                onSelectMonth={handleSelectMonthKey}
+                onAddExpense={() => setIsAddModalOpen(true)}
+              />
+            )}
+
+            {activeTab === 'compare' && (
+              <MonthlyComparisonSection
+                expenses={expenses}
+                income={income}
+                categories={categories}
+                budgets={budgets}
+                goals={goals}
+                currency={currency}
+                selectedMonth={selectedMonth}
+                firstDayOfMonth={firstDayOfMonth}
+                onAddExpense={() => setIsAddModalOpen(true)}
               />
             )}
 
@@ -657,7 +688,7 @@ const Analytics = () => {
                 currency={currency}
                 categories={categories}
                 categoryData={categoryData}
-                filteredExpenses={filteredExpenses}
+                filteredExpenses={filteredNonTransferExpenses}
                 itemVariants={itemVariants}
               />
             )}
@@ -673,6 +704,23 @@ const Analytics = () => {
           </motion.div>
         </AnimatePresence>
       </div>
+
+      <ExportReportModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        initialMonth={
+          periodPreset === 'last_3_months'
+            ? getBudgetMonth(new Date(), firstDayOfMonth || 1)
+            : selectedMonth
+        }
+        initialPeriodType={
+          periodPreset === 'last_3_months'
+            ? '3m'
+            : periodPreset === 'this_year'
+            ? 'year'
+            : 'month'
+        }
+      />
     </motion.div>
   );
 };

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Sparkles, ChevronUp } from 'lucide-react';
+import { Sparkles, ChevronUp, AlertTriangle } from 'lucide-react';
 import { formatCurrency, cn, hapticFeedback } from '../../utils';
 import { DynamicIcon } from '../DynamicIcon';
 import CalculatorKeypad from '../CalculatorKeypad';
@@ -34,9 +34,15 @@ interface CalculatorViewProps {
   currentCategoryBudgetInsight: {
     limit: number;
     spentThisMonth: number;
+    spentAfter?: number;
     remainingBefore: number;
     remainingAfter: number;
     enteredAmount: number;
+    percentageAfter?: number;
+    thresholdPercent?: number;
+    status?: 'safe' | 'warning' | 'exceeded';
+    willCrossThreshold?: boolean;
+    period?: 'monthly' | 'weekly';
   } | null;
   paymentMethod: PaymentMethod;
   handleKeyPress: (key: string) => void;
@@ -217,6 +223,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                           setSource(item.id);
                         } else {
                           setCategoryId(item.id);
+                          setSubcategoryId('');
                         }
                       }
                       if (quickSelect === 'account') setAccountId(item.id);
@@ -301,25 +308,61 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       </div>
 
       {/* Real-time Category Budget Insight Bar (Calculator Mode) */}
-      {type === 'expense' && currentCategoryBudgetInsight && (
-        <div className={cn(
-          "mx-4 mt-3 px-4 py-2.5 text-[10px] font-bold flex items-center justify-between rounded-xl shrink-0 shadow-sm",
-          currentCategoryBudgetInsight.remainingAfter < 0 
-            ? "bg-rose-50 text-rose-600 border border-rose-100 dark:bg-rose-500/10 dark:border-rose-500/20 dark:text-rose-400" 
-            : "bg-emerald-50 text-emerald-600 border border-emerald-100 dark:bg-emerald-500/10 dark:border-emerald-500/20 dark:text-emerald-400"
-        )}>
-          <div className="flex items-center gap-1.5">
-            <span className={cn(
-              "w-1.5 h-1.5 rounded-full",
-              currentCategoryBudgetInsight.remainingAfter < 0 ? "bg-rose-500 animate-pulse" : "bg-emerald-500"
-            )} />
-            <span>ميزانية {selectedCategory?.name}: المتبقي</span>
+      {type === 'expense' && currentCategoryBudgetInsight && (() => {
+        const insight = currentCategoryBudgetInsight;
+        const pct = Math.round(insight.percentageAfter ?? ((insight.spentThisMonth + insight.enteredAmount) / insight.limit) * 100);
+        const barWidth = Math.min(100, Math.max(0, pct));
+        const threshold = insight.thresholdPercent ?? 80;
+        const status = insight.status ?? (insight.remainingAfter <= 0 ? 'exceeded' : pct >= threshold ? 'warning' : 'safe');
+        const isExceeded = status === 'exceeded';
+        const isWarning = status === 'warning';
+
+        return (
+          <div className={cn(
+            "mx-4 mt-3 px-3.5 py-2.5 text-[10px] font-bold rounded-xl shrink-0 shadow-sm border space-y-1.5",
+            isExceeded
+              ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300"
+              : isWarning
+              ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-300"
+              : "bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-500/10 dark:border-emerald-500/20 dark:text-emerald-400"
+          )}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {isExceeded || isWarning ? (
+                  <AlertTriangle size={12} className="shrink-0" />
+                ) : (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                )}
+                <span className="truncate">
+                  {isExceeded
+                    ? insight.willCrossThreshold
+                      ? `تنبيه: سيتجاوز سقف ${selectedCategory?.name} (${pct}%)`
+                      : `تجاوز سقف ${selectedCategory?.name} (${pct}%)`
+                    : isWarning
+                    ? insight.willCrossThreshold
+                      ? `تحذير: سيبلغ ${pct}% من ميزانية ${selectedCategory?.name}`
+                      : `اقتربت من سقف ${selectedCategory?.name} (${pct}%)`
+                    : `ميزانية ${selectedCategory?.name}: المتبقي (${pct}%)`}
+                </span>
+              </div>
+              <span className="font-mono text-xs font-black shrink-0">
+                {insight.remainingAfter < 0
+                  ? `-${formatCurrency(Math.abs(insight.remainingAfter), currency)}`
+                  : formatCurrency(insight.remainingAfter, currency)}
+              </span>
+            </div>
+            <div className="h-1 w-full rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+              <div
+                className={cn(
+                  "h-full rounded-full transition-all duration-200",
+                  isExceeded ? "bg-rose-500" : isWarning ? "bg-amber-500" : "bg-emerald-500"
+                )}
+                style={{ width: `${barWidth}%` }}
+              />
+            </div>
           </div>
-          <span className="font-mono text-xs">
-            {formatCurrency(currentCategoryBudgetInsight.remainingAfter, currency)}
-          </span>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Quick Payment Method Selector on main screen (only for expense) */}
       {type === 'expense' && (

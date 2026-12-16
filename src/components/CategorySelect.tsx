@@ -4,6 +4,7 @@ import { DynamicIcon } from './DynamicIcon';
 import { ChevronDown, Check, Search } from 'lucide-react';
 import { cn } from '../utils';
 import { motion, AnimatePresence } from 'motion/react';
+import { normalizeArabic } from '../constants/categoryCatalog';
 
 interface CategorySelectProps {
   categories: Category[];
@@ -30,9 +31,12 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({ categories, sele
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const filteredCategories = categories.filter(cat => 
-    cat.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredCategories = categories.filter((cat) => {
+    const q = normalizeArabic(searchQuery);
+    if (!q) return true;
+    if (normalizeArabic(cat.name).includes(q)) return true;
+    return (cat.subcategories || []).some((sub) => normalizeArabic(sub).includes(q));
+  });
 
   return (
     <div className={cn("relative", className)} ref={dropdownRef}>
@@ -80,7 +84,7 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({ categories, sele
               <div className="relative">
                 <input
                   type="text"
-                  placeholder="ابحث عن فئة..."
+                  placeholder="ابحث عن فئة أو تصنيف فرعي..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pl-3 pr-9 py-2.5 rounded-xl border-2 border-transparent bg-slate-100 dark:bg-slate-800 text-sm font-bold outline-none focus:border-emerald-500 transition-colors"

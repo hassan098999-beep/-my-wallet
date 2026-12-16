@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { useAppContext } from '../../store/AppContext';
-import { DownloadCloud, UploadCloud, Smartphone, Trash, TriangleAlert, X, Save, Clock, Cloud, Database, WifiOff, FileText, Loader2, CalendarSync, Sparkles } from 'lucide-react';
+import { DownloadCloud, UploadCloud, Smartphone, Trash, TriangleAlert, X, Save, Clock, Cloud, Database, WifiOff, FileText, FileSpreadsheet, Loader2, CalendarSync, Sparkles } from 'lucide-react';
+import { ExportReportModal } from '../../components/ExportReportModal';
 import { cn, hapticFeedback, removeUndefinedFields } from '../../utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { getBackupsFromDB, saveBackupToDB, deleteBackupFromDB } from '../../utils/indexedDB';
@@ -19,7 +20,7 @@ import { ar } from 'date-fns/locale';
 
 const DataManager = () => {
   const { 
-    exportData, exportToPDF, importData, resetData, user, isAuthReady,
+    exportData, importData, resetData, user, isAuthReady,
     expenses, recurringExpenses, categories, accounts, budgets,
     dailyBudget, rollingBudgetEnabled, theme, currency, achievements,
     goals, income, notifications, hasCompletedOnboarding, userName,
@@ -33,6 +34,7 @@ const DataManager = () => {
   const [isCreatingBackup, setIsCreatingBackup] = useState(false);
   const [backupToRestore, setBackupToRestore] = useState<BackupRecord | null>(null);
   const [backupToDelete, setBackupToDelete] = useState<string | null>(null);
+  const [showExportModal, setShowExportModal] = useState(false);
   
   const [showPinSetupModal, setShowPinSetupModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
@@ -187,7 +189,7 @@ const DataManager = () => {
 
   const handleExportPDF = () => {
     hapticFeedback('medium');
-    exportToPDF();
+    setShowExportModal(true);
   };
 
   const checkPwaStatus = async () => {
@@ -365,9 +367,12 @@ const DataManager = () => {
             تصدير CSV
           </button>
 
-          <button onClick={handleExportPDF} className="flex flex-col items-center justify-center gap-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-white px-4 py-4 rounded-xl font-black transition-all border border-slate-100 dark:border-slate-800 text-xs uppercase tracking-widest shadow-sm hover:shadow-md hover:scale-[1.02] cursor-pointer">
-            <FileText className="text-rose-500 size-5" />
-            تصدير PDF
+          <button type="button" onClick={handleExportPDF} className="flex flex-col items-center justify-center gap-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-white px-4 py-4 rounded-xl font-black transition-all border border-slate-100 dark:border-slate-800 text-xs shadow-sm hover:shadow-md hover:scale-[1.02] cursor-pointer">
+            <span className="flex items-center gap-1.5">
+              <FileText className="text-rose-500 size-5" />
+              <FileSpreadsheet className="text-emerald-600 size-5" />
+            </span>
+            تصدير PDF / Excel
           </button>
           
           <label className="flex flex-col items-center justify-center gap-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-white px-4 py-4 rounded-xl font-black transition-all border border-slate-100 dark:border-slate-800 text-xs uppercase tracking-widest shadow-sm hover:shadow-md hover:scale-[1.02] cursor-pointer">
@@ -889,6 +894,11 @@ const DataManager = () => {
           </div>
         )}
       </AnimatePresence>
+
+      <ExportReportModal
+        isOpen={showExportModal}
+        onClose={() => setShowExportModal(false)}
+      />
     </div>
   );
 };

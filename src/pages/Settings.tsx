@@ -4,7 +4,7 @@ import { cn, hapticFeedback, formatCurrency } from '../utils';
 import { 
   Layers, Wallet, Database, Sparkles, UserCircle, 
   ChevronLeft, Award, HelpCircle, CheckCircle, ShieldAlert,
-  Settings as SettingsIcon, Landmark, Info, Percent, Target, RefreshCw, PiggyBank, Loader2, HandCoins, BarChart3, History
+  Settings as SettingsIcon, Landmark, Info, Percent, Target, RefreshCw, PiggyBank, Loader2, HandCoins, BarChart3, History, HeartPulse
 } from 'lucide-react';
 import { useAppContext } from '../store/AppContext';
 import CategoryManager from './settings/CategoryManager';
@@ -35,6 +35,8 @@ const itemVariants = {
 };
 
 const LAUNCHER_ITEMS = [
+  { path: '/financial-health', name: 'مؤشر الصحة المالية الذكي', icon: HeartPulse, desc: 'تقييم شامل من 100 نقطة عبر 6 محاور مع نصائح ادخار فورية ومحاكي تفاعلي', bg: 'from-rose-500/10 to-emerald-500/5 hover:border-emerald-500/30 border-emerald-500/15', iconColor: 'text-emerald-600' },
+  { path: '/categories', name: 'إدارة الفئات والتصنيفات', icon: Layers, desc: 'تخصيص فئات المصاريف بمكتبة رموز وألوان وتصنيفات فرعية جديدة 🏷️', bg: 'from-emerald-500/10 to-teal-500/5 hover:border-emerald-500/30 border-emerald-500/15', iconColor: 'text-emerald-600' },
   { path: '/analytics', name: 'التحليلات والإحصائيات البيانية', icon: BarChart3, desc: 'رسوم بيانية لتوزيع المصاريف ومقارنات وتيرة الإنفاق الأسبوعي 📊', bg: 'from-indigo-500/10 to-indigo-500/5 hover:border-indigo-500/30 border-indigo-500/15', iconColor: 'text-indigo-600' },
   { path: '/transactions', name: 'سجل العمليات والمصروفات', icon: History, desc: 'استعراض وبحث في كامل الفواتير والمصروفات مع التصفية 📜', bg: 'from-slate-500/10 to-slate-500/5 hover:border-slate-500/30 border-slate-500/15', iconColor: 'text-slate-600' },
   { path: '/debts', name: 'الديون والقروض الشخصية', icon: HandCoins, desc: 'توثيق مستحقاتك لدى الآخرين والالتزامات وجدولة السداد 🤝', bg: 'from-amber-500/10 to-amber-500/5 hover:border-amber-500/30 border-amber-500/15', iconColor: 'text-amber-600' },
@@ -279,7 +281,7 @@ const Settings = () => {
               className="bg-white dark:bg-slate-900 rounded-2xl md:rounded-[2rem] p-4 md:p-6 lg:p-8 shadow-xs border border-slate-150 dark:border-slate-800/80 w-full flex-1 flex flex-col min-h-[460px] lg:min-h-[560px]"
             >
               {activeTab === 'profile' && <ProfileManager />}
-              {activeTab === 'categories' && <CategoryManager />}
+              {activeTab === 'categories' && <CategoryManager embedded />}
               {activeTab === 'accounts' && <AccountManager />}
               {activeTab === 'roundup' && <RoundUpManager />}
               {activeTab === 'data' && <DataManager />}

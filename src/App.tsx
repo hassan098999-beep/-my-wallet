@@ -1,5 +1,5 @@
 import React, { useEffect, Suspense } from 'react';
-import { HashRouter as Router, Routes, Route } from 'react-router-dom';
+import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AppProvider, useAppContext } from './store/AppContext';
 import Layout from './components/Layout';
@@ -22,9 +22,9 @@ import IncomePage from './pages/settings/Income';
 import RecurringExpenses from './pages/RecurringExpenses';
 import SavingsPage from './pages/Savings';
 import SavingsIndicatorsPage from './pages/SavingsIndicators';
+import FinancialHealthPage from './pages/FinancialHealth';
 import FamilyReport from './pages/FamilyReport';
-import PricingPage from './pages/Pricing';
-import AdminDashboard from './pages/AdminDashboard';
+import CategoriesPage from './pages/Categories';
 
 function AppContent() {
   const { isLocked } = useAppContext();
@@ -50,13 +50,14 @@ function AppContent() {
               <Route path="income" element={<IncomePage />} />
               <Route path="savings" element={<SavingsPage />} />
               <Route path="savings-indicators" element={<SavingsIndicatorsPage />} />
+              <Route path="financial-health" element={<FinancialHealthPage />} />
               <Route path="family" element={<FamilyReport />} />
+              <Route path="categories" element={<CategoriesPage />} />
               <Route path="profile" element={<Profile />} />
               <Route path="settings" element={<Settings />} />
               <Route path="assistant" element={<Assistant />} />
               <Route path="share-add" element={<ShareAdd />} />
-              <Route path="pricing" element={<PricingPage />} />
-              <Route path="admin" element={<AdminDashboard />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>
         </Suspense>

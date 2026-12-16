@@ -6,6 +6,7 @@ import {
   DownloadCloud,
   UploadCloud,
   FileText,
+  FileSpreadsheet,
 } from "lucide-react";
 import { hapticFeedback } from "../../utils";
 
@@ -15,6 +16,7 @@ interface BackupModalProps {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   exportData: (format?: "json" | "csv") => void;
   exportToCSV: () => void;
+  onOpenReportExport?: () => void;
   handleJsonImport: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
@@ -24,6 +26,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   fileInputRef,
   exportData,
   exportToCSV,
+  onOpenReportExport,
   handleJsonImport,
 }) => {
   return (
@@ -118,6 +121,32 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                 </div>
               </button>
 
+              {/* Export PDF / Excel Report Card */}
+              {onOpenReportExport && (
+                <button
+                  onClick={() => {
+                    hapticFeedback("medium");
+                    onOpenReportExport();
+                  }}
+                  className="w-full flex items-start gap-4 p-4 bg-white dark:bg-slate-800/40 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-100 dark:border-slate-800 rounded-2xl text-right transition-all group cursor-pointer"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-600 dark:text-rose-400 group-hover:scale-105 transition-transform shrink-0">
+                    <FileSpreadsheet className="size-5" />
+                  </div>
+                  <div className="space-y-0.5 flex-1">
+                    <div className="text-xs font-black text-slate-900 dark:text-white flex items-center justify-between">
+                      <span>تصدير تقرير منسّق (PDF / Excel)</span>
+                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600">
+                        للمشاركة
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 font-semibold leading-relaxed">
+                      إنشاء تقرير مالي كامل يشمل الملخص، الفئات، التحليل الشهري وسجل العمليات بصيغة PDF أو XLSX.
+                    </p>
+                  </div>
+                </button>
+              )}
+
               {/* Export CSV Card */}
               <button
                 onClick={() => {
@@ -132,10 +161,10 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                 </div>
                 <div className="space-y-0.5 flex-1">
                   <div className="text-xs font-black text-slate-900 dark:text-white">
-                    تصدير كملف Excel (CSV)
+                    تصدير سريع كملف CSV
                   </div>
                   <p className="text-[10px] text-slate-400 font-semibold leading-relaxed">
-                    تصدير المعاملات المصفاة حالياً كجدول بيانات CSV ملائم للفتح ببرامج Excel أو Google Sheets.
+                    تصدير المعاملات المصفاة حالياً كجدول بيانات CSV مبسط للفتح ببرامج Excel أو Google Sheets.
                   </p>
                 </div>
               </button>

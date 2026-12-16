@@ -3,7 +3,7 @@ import toast from "react-hot-toast";
 import { useAppContext } from "../store/AppContext";
 import { hapticFeedback } from "../utils";
 import { parseISO, isBefore, isSameDay, format } from "date-fns";
-import { DownloadCloud, Banknote, CreditCard, ArrowDownUp, Trash } from "lucide-react";
+import { DownloadCloud, Download, Banknote, CreditCard, ArrowDownUp, Trash } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { PaymentMethod } from "../types";
 
@@ -20,6 +20,8 @@ import { EditTransactionModal } from "../components/transactions/EditTransaction
 import { QuickEditAmountModal } from "../components/transactions/QuickEditAmountModal";
 import { DeleteConfirmModal } from "../components/transactions/DeleteConfirmModal";
 import { BackupModal } from "../components/transactions/BackupModal";
+import { ExportReportModal } from "../components/ExportReportModal";
+import { sanitizeSpreadsheetText } from "../utils/reportExport";
 
 const Transactions = () => {
   const { width } = useWindowSize();
@@ -48,6 +50,7 @@ const Transactions = () => {
   >("all");
   const [showFilters, setShowFilters] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const {
@@ -650,9 +653,14 @@ const Transactions = () => {
       ];
     });
 
+    const escapeCsv = (val: unknown) => {
+      const safe = typeof val === "string" ? sanitizeSpreadsheetText(val) : String(val ?? "");
+      return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+    };
+
     const csvContent = [
-      headers.join(","),
-      ...rows.map((row) => row.join(",")),
+      headers.map(escapeCsv).join(","),
+      ...rows.map((row) => row.map(escapeCsv).join(",")),
     ].join("\n");
 
     const blob = new Blob(["\uFEFF" + csvContent], {
@@ -668,6 +676,7 @@ const Transactions = () => {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast.success("تم تصدير البيانات بنجاح");
   };
 
@@ -883,18 +892,29 @@ const Transactions = () => {
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="flex items-center gap-3 w-full md:w-auto"
+              className="flex flex-wrap items-center gap-2.5 w-full md:w-auto"
             >
               <button
+                type="button"
+                onClick={() => {
+                  hapticFeedback("light");
+                  setShowExportModal(true);
+                }}
+                className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs sm:text-sm shadow-xs shadow-emerald-600/20 transition-all cursor-pointer"
+              >
+                <Download size={16} />
+                <span>تصدير PDF / Excel</span>
+              </button>
+              <button
                 onClick={() => setShowBackupModal(true)}
-                className="btn-secondary flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-2xl md:rounded-3xl cursor-pointer"
+                className="btn-secondary flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-3 rounded-2xl cursor-pointer"
               >
                 <DownloadCloud
                   size={18}
                   className="group-hover:translate-y-0.5 transition-transform"
                 />
-                <span className="font-bold text-sm">
-                  النسخ الاحتياطي والملفات
+                <span className="font-bold text-xs sm:text-sm">
+                  النسخ الاحتياطي
                 </span>
               </button>
             </motion.div>
@@ -1054,7 +1074,20 @@ const Transactions = () => {
           fileInputRef={fileInputRef}
           exportData={exportData}
           exportToCSV={exportToCSV}
+          onOpenReportExport={() => {
+            setShowBackupModal(false);
+            setShowExportModal(true);
+          }}
           handleJsonImport={handleJsonImport}
+        />
+
+        <ExportReportModal
+          isOpen={showExportModal}
+          onClose={() => setShowExportModal(false)}
+          initialPeriodType={startDate || endDate ? "custom" : "month"}
+          initialCustomStart={startDate || undefined}
+          initialCustomEnd={endDate || undefined}
+          defaultTitle="تقرير سجل العمليات والمصاريف"
         />
       </motion.div>
 

@@ -11,13 +11,17 @@ import {
   SmartSavingChallenge,
   FinancialHealthAssessment,
   AISavingPlan,
-  AISavingsTip
+  AISavingsTip,
+  AISpendingHabitsReport,
+  AITopCategorySavingTip,
+  HabitsTimeframe
 } from "../types";
 import { safeStorage } from "../utils";
+import { computeSpendingHabits, buildHabitsContextSummary } from "../utils/spendingHabits";
 
-const MODEL_NAME = "gemini-3.8-flash";
+export const MODEL_NAME = "gemini-3.8-flash";
 
-const getApiKey = () => {
+export const getApiKey = () => {
   if (typeof window !== 'undefined') {
     return safeStorage.getItem('gemini_api_key') || 
            (window as any).__GEMINI_API_KEY__ || 
@@ -929,4 +933,401 @@ export const buildFallbackSavingsTips = (
       impactBadge: `وفر 22.500 ${currency} شهرياً`
     }
   ];
+};
+
+const round3 = (n: number) => Number((isFinite(n) ? n : 0).toFixed(3));
+
+export const analyzeSpendingHabitsAI = async (
+  expenses: Expense[],
+  income: Income[],
+  categories: Category[],
+  budget: Budget | null,
+  goals: Goal[],
+  firstDayOfMonth: number = 1,
+  currency: string = 'TND',
+  timeframe: HabitsTimeframe = 'month'
+): Promise<AISpendingHabitsReport> => {
+  const metrics = computeSpendingHabits(
+    expenses,
+    categories,
+    budget,
+    firstDayOfMonth,
+    timeframe,
+    currency
+  );
+
+  if (metrics.transactionCount === 0) {
+    throw new Error('NO_EXPENSES');
+  }
+
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    throw new Error('API_KEY_MISSING');
+  }
+
+  const totalIncome = (income || [])
+    .filter((i) => !i.isTransfer)
+    .reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
+
+  const summaryText = buildHabitsContextSummary(metrics, currency);
+  const topCategoriesForPrompt = metrics.topCategories.slice(0, 6).map((c) => ({
+    categoryId: c.categoryId,
+    categoryName: c.categoryName,
+    type: c.categoryType,
+    totalSpent: c.totalSpent,
+    sharePercent: c.sharePercent,
+    changePercent: c.changePercent,
+    transactionCount: c.transactionCount,
+    averageTransaction: c.averageTransaction,
+    budgetLimit: c.budgetLimit ?? null,
+    topNotes: c.topNotes,
+  }));
+
+  const goalsForPrompt = (goals || []).slice(0, 5).map((g) => ({
+    name: g.name,
+    targetAmount: g.targetAmount,
+    currentAmount: g.currentAmount,
+    deadline: g.deadline,
+  }));
+
+  const monthsFactor =
+    timeframe === '90d'
+      ? 3
+      : timeframe === 'all'
+      ? Math.max(1, metrics.periodDays / 30)
+      : 1;
+
+  const ai = new GoogleGenAI({ apiKey });
+
+  try {
+    const response = await ai.models.generateContent({
+      model: MODEL_NAME,
+      contents: `
+أنت مستشار مالي شخصي ذكي وخبير في تحليل سلوك الإنفاق الفردي والعائلي بالواقع المعيشي التونسي.
+العملة: ${currency} (للدينار التونسي TND استخدم 3 أرقام بعد الفاصلة لأن 1 د.ت = 1000 مليم).
+الفترة المحللة: ${metrics.periodLabel} (معامل التحويل الشهري: ${monthsFactor.toFixed(2)}).
+
+${summaryText}
+
+بيانات الفئات الأكثر استهلاكاً (استخدم أسماء ومعرفات هذه الفئات فقط دون اختراع فئات غير موجودة):
+${JSON.stringify(topCategoriesForPrompt)}
+
+إجمالي الدخل المسجل: ${totalIncome.toFixed(3)} ${currency}
+أهداف الادخار الحالية للمستخدم: ${JSON.stringify(goalsForPrompt)}
+السقف الإجمالي للميزانية الشهرية: ${budget?.amount ? budget.amount.toFixed(3) : 'غير محدد'}
+
+المطلوب بدقة:
+1. حدد "شخصية الإنفاق" (spendingPersonality) بعنوان عربي معبّر، وصف قصير، ودرجة انضباط مالي من 0 إلى 100.
+2. اكتب ملخصاً تنفيذياً (executiveSummary) من جملتين إلى ثلاث جمل يلخص أهم ملاحظة بناءً على الأرقام الحقيقية وأهداف المستخدم.
+3. استخرج من 3 إلى 5 عادات إنفاق حقيقية (habits) من البيانات (مثل ذروة يوم معين، تكرر مصروف معين، المصاريف الصغيرة المتكررة، ارتفاع فئة مقارنة بالفترة السابقة، تجاوز ميزانية، أو عادة إيجابية). اذكر أرقاماً حقيقية في observation.
+4. قدم من 2 إلى 4 نصائح توفير مخصصة (categoryTips) للفئات الأعلى استهلاكاً فقط (مرتبة من الأعلى أولوية):
+   - استخدم categoryId و categoryName المطابقين تماماً للبيانات أعلاه.
+   - اختر نسبة تقليص واقعية (suggestedCutPercent): بين 5 و12 للضروريات (need)، وبين 10 و25 للكماليات (want)، ولا تقترح تقليص فئة ادخار (saving) إلا إذا لم توجد غيرها.
+   - اجعل rationale يشير لبيانات المستخدم الفعلية (الملاحظات المتكررة أو عدد العمليات أو النسبة).
+   - اكتب 2 إلى 4 خطوات عملية واقعية ومباشرة (actionSteps) تناسب الحياة اليومية.
+5. اقترح 2 إلى 3 مكاسب سريعة (quickWins) يمكن تطبيقها هذا الأسبوع مع مبلغ توفير تقديري واقعي.
+6. اقترح تحدي أسبوع واحد مخصص (weeklyChallenge) يستهدف أعلى فئة قابلة للترشيد مع قاعدة واضحة ومبلغ توفير مستهدف واقعي.
+      `,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            spendingPersonality: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                subtitle: { type: Type.STRING },
+                score: { type: Type.INTEGER },
+              },
+              required: ['title', 'subtitle', 'score'],
+            },
+            executiveSummary: { type: Type.STRING },
+            habits: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  patternType: {
+                    type: Type.STRING,
+                    enum: [
+                      'peak_day',
+                      'frequency',
+                      'category_spike',
+                      'micro_spending',
+                      'mood',
+                      'budget_overrun',
+                      'positive',
+                    ],
+                  },
+                  observation: { type: Type.STRING },
+                  impact: { type: Type.STRING },
+                  severity: { type: Type.STRING, enum: ['high', 'medium', 'positive'] },
+                },
+                required: ['title', 'patternType', 'observation', 'impact', 'severity'],
+              },
+            },
+            categoryTips: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  categoryId: { type: Type.STRING },
+                  categoryName: { type: Type.STRING },
+                  suggestedCutPercent: { type: Type.NUMBER },
+                  headline: { type: Type.STRING },
+                  rationale: { type: Type.STRING },
+                  actionSteps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  difficulty: { type: Type.STRING, enum: ['سهل', 'متوسط', 'يتطلب التزاماً'] },
+                },
+                required: [
+                  'categoryName',
+                  'suggestedCutPercent',
+                  'headline',
+                  'rationale',
+                  'actionSteps',
+                  'difficulty',
+                ],
+              },
+            },
+            quickWins: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  estimatedSaving: { type: Type.NUMBER },
+                  timeframe: { type: Type.STRING },
+                },
+                required: ['title', 'estimatedSaving', 'timeframe'],
+              },
+            },
+            weeklyChallenge: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                targetCategory: { type: Type.STRING },
+                targetSaving: { type: Type.NUMBER },
+                rule: { type: Type.STRING },
+              },
+              required: ['title', 'targetCategory', 'targetSaving', 'rule'],
+            },
+          },
+          required: [
+            'spendingPersonality',
+            'executiveSummary',
+            'habits',
+            'categoryTips',
+            'quickWins',
+            'weeklyChallenge',
+          ],
+        },
+      },
+    });
+
+    const raw = JSON.parse(response.text || '{}');
+    const rawTips: any[] = Array.isArray(raw.categoryTips) ? raw.categoryTips : [];
+
+    // Reconcile each tip strictly against real computed category numbers
+    const seenIds = new Set<string>();
+    const categoryTips: AITopCategorySavingTip[] = rawTips
+      .map((t) => {
+        const matched =
+          metrics.topCategories.find((c) => c.categoryId === t.categoryId) ||
+          metrics.topCategories.find(
+            (c) => c.categoryName.trim() === String(t.categoryName || '').trim()
+          ) ||
+          metrics.topCategories.find((c) =>
+            c.categoryName.includes(String(t.categoryName || '').trim())
+          );
+
+        if (!matched || seenIds.has(matched.categoryId)) return null;
+        seenIds.add(matched.categoryId);
+
+        const maxCut = matched.categoryType === 'want' ? 35 : 20;
+        const cutPercent = Math.min(maxCut, Math.max(3, Math.round(Number(t.suggestedCutPercent) || 10)));
+        const monthlyBaseline = matched.totalSpent / monthsFactor;
+        const monthlyPotentialSavings = round3((monthlyBaseline * cutPercent) / 100);
+        const annualPotentialSavings = round3(monthlyPotentialSavings * 12);
+        const suggestedBudgetCap = round3(Math.max(0, monthlyBaseline - monthlyPotentialSavings));
+
+        return {
+          categoryId: matched.categoryId === 'uncategorized' ? undefined : matched.categoryId,
+          categoryName: matched.categoryName,
+          currentSpend: round3(monthlyBaseline),
+          sharePercent: matched.sharePercent,
+          suggestedCutPercent: cutPercent,
+          monthlyPotentialSavings,
+          annualPotentialSavings,
+          headline: String(t.headline || `ترشيد مصاريف ${matched.categoryName}`),
+          rationale: String(t.rationale || ''),
+          actionSteps: Array.isArray(t.actionSteps)
+            ? t.actionSteps.map((s: any) => String(s)).filter(Boolean).slice(0, 4)
+            : [],
+          difficulty:
+            t.difficulty === 'سهل' || t.difficulty === 'متوسط' || t.difficulty === 'يتطلب التزاماً'
+              ? t.difficulty
+              : 'متوسط',
+          suggestedBudgetCap,
+        } as AITopCategorySavingTip;
+      })
+      .filter((t): t is AITopCategorySavingTip => t !== null);
+
+    const totalMonthlySavingsPotential = round3(
+      categoryTips.reduce((sum, t) => sum + t.monthlyPotentialSavings, 0)
+    );
+    const totalAnnualSavingsPotential = round3(totalMonthlySavingsPotential * 12);
+
+    const rawScore = Number(raw.spendingPersonality?.score);
+    const clampedScore = isFinite(rawScore) ? Math.min(100, Math.max(0, Math.round(rawScore))) : 65;
+
+    return {
+      generatedAt: new Date().toISOString(),
+      timeframe,
+      periodLabel: metrics.periodLabel,
+      spendingPersonality: {
+        title: String(raw.spendingPersonality?.title || 'منفق متوازن قيد التحسين'),
+        subtitle: String(raw.spendingPersonality?.subtitle || 'تحليل مبني على عملياتك المسجلة'),
+        score: clampedScore,
+      },
+      executiveSummary: String(raw.executiveSummary || ''),
+      totalMonthlySavingsPotential,
+      totalAnnualSavingsPotential,
+      habits: Array.isArray(raw.habits) ? raw.habits.slice(0, 6) : [],
+      categoryTips,
+      quickWins: Array.isArray(raw.quickWins)
+        ? raw.quickWins.slice(0, 4).map((w: any) => ({
+            title: String(w.title || ''),
+            estimatedSaving: round3(Math.max(0, Number(w.estimatedSaving) || 0)),
+            timeframe: String(w.timeframe || 'هذا الأسبوع'),
+          }))
+        : [],
+      weeklyChallenge: {
+        title: String(raw.weeklyChallenge?.title || 'تحدي التوفير الأسبوعي'),
+        targetCategory: String(
+          raw.weeklyChallenge?.targetCategory || metrics.topCategories[0]?.categoryName || 'المصاريف'
+        ),
+        targetSaving: round3(Math.max(0, Number(raw.weeklyChallenge?.targetSaving) || 0)),
+        rule: String(raw.weeklyChallenge?.rule || ''),
+      },
+      metrics,
+    };
+  } catch (error: any) {
+    const msg = String(error?.message || '').toUpperCase();
+    if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('QUOTA')) {
+      throw new Error('QUOTA_EXCEEDED');
+    }
+    if (msg.includes('API_KEY') || msg.includes('API KEY') || msg.includes('403') || msg.includes('401')) {
+      throw new Error('API_KEY_MISSING');
+    }
+    console.error('analyzeSpendingHabitsAI failed:', error);
+    throw error;
+  }
+};
+
+export interface SmartHealthAIReview {
+  headline: string;
+  diagnosis: string;
+  topPriorities: { title: string; reason: string; quickStep: string }[];
+  encouragement: string;
+  generatedAt: string;
+}
+
+export const generateSmartHealthAIReview = async (payload: {
+  monthLabel: string;
+  score: number;
+  grade: string;
+  currency: string;
+  totalIncome: number;
+  totalConsumption: number;
+  netSavings: number;
+  savingsRate: number | null;
+  emergencyMonths: number;
+  liquidReserve: number;
+  totalDebtOwed: number;
+  dimensions: { title: string; score: number; maxScore: number; currentValue: string }[];
+  topCategories: { name: string; currentSpend: number; sharePercent: number }[];
+}): Promise<SmartHealthAIReview> => {
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    throw new Error('API_KEY_MISSING');
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+
+  try {
+    const response = await ai.models.generateContent({
+      model: MODEL_NAME,
+      contents: `
+أنت مستشار مالي شخصي دقيق ومحايد. قدّم قراءة تنفيذية موجزة وعملية لمؤشر الصحة المالية التالي باللغة العربية الواضحة (دون افتراض وجود أطفال أو عائلة ما لم تظهر في الفئات).
+العملة: ${payload.currency}. الفترة: ${payload.monthLabel}.
+
+المعطيات الفعلية:
+- الدرجة الإجمالية: ${payload.score}/100 (${payload.grade})
+- الدخل: ${payload.totalIncome.toFixed(3)} ${payload.currency}
+- المصاريف: ${payload.totalConsumption.toFixed(3)} ${payload.currency}
+- الصافي: ${payload.netSavings.toFixed(3)} ${payload.currency} (${payload.savingsRate !== null ? `${payload.savingsRate}%` : 'غير محسوب'})
+- السيولة والاحتياطي: ${payload.liquidReserve.toFixed(3)} ${payload.currency} (تغطي ${payload.emergencyMonths} شهر)
+- الديون المستحقة: ${payload.totalDebtOwed.toFixed(3)} ${payload.currency}
+- تفاصيل الأبعاد: ${JSON.stringify(payload.dimensions)}
+- أبرز الفئات القابلة للترشيد: ${JSON.stringify(payload.topCategories)}
+
+قدّم:
+1. عنواناً موجزاً (headline).
+2. تشخيصاً عملياً من جملتين إلى ثلاث جمل مبنياً حصراً على الأرقام أعلاه (diagnosis).
+3. أهم 3 أولويات فورية (topPriorities)، لكل منها عنوان (title) وسبب رقمي (reason) وخطوة عملية قابلة للتنفيذ هذا الأسبوع (quickStep).
+4. جملة تشجيعية واقعية وقصيرة (encouragement).
+      `,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            headline: { type: Type.STRING },
+            diagnosis: { type: Type.STRING },
+            topPriorities: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  reason: { type: Type.STRING },
+                  quickStep: { type: Type.STRING },
+                },
+                required: ['title', 'reason', 'quickStep'],
+              },
+            },
+            encouragement: { type: Type.STRING },
+          },
+          required: ['headline', 'diagnosis', 'topPriorities', 'encouragement'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse(response.text || '{}');
+    return {
+      headline: String(parsed.headline || 'قراءة مالية مخصصة'),
+      diagnosis: String(parsed.diagnosis || ''),
+      topPriorities: Array.isArray(parsed.topPriorities)
+        ? parsed.topPriorities.slice(0, 3).map((p: any) => ({
+            title: String(p.title || ''),
+            reason: String(p.reason || ''),
+            quickStep: String(p.quickStep || ''),
+          }))
+        : [],
+      encouragement: String(parsed.encouragement || ''),
+      generatedAt: new Date().toISOString(),
+    };
+  } catch (error: any) {
+    const msg = String(error?.message || '').toUpperCase();
+    if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('QUOTA')) {
+      throw new Error('QUOTA_EXCEEDED');
+    }
+    if (msg.includes('API_KEY') || msg.includes('API KEY') || msg.includes('403') || msg.includes('401')) {
+      throw new Error('API_KEY_MISSING');
+    }
+    console.error('generateSmartHealthAIReview failed:', error);
+    throw error;
+  }
 };

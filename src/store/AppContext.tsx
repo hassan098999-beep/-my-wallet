@@ -2,6 +2,13 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import toast from 'react-hot-toast';
 import { Expense, Income, Category, Account, Budget, Goal, Debt, Gamaeya, RecurringExpense } from '../types';
 import { safeStorage } from '../utils';
+import {
+  DEFAULT_CATEGORIES,
+  TUNISIAN_FAMILY_TEMPLATE_CATEGORIES,
+  normalizeArabic,
+  normalizeCategoryName,
+  resolveIconName,
+} from '../constants/categoryCatalog';
 
 interface AppContextType {
   expenses: Expense[];
@@ -19,9 +26,6 @@ interface AppContextType {
   completeOnboarding: () => void;
   theme: 'light' | 'dark';
   userName: string;
-  isLicensed: boolean;
-  licensePlan: string;
-  activationCode: string;
   user: { email: string; displayName?: string } | null;
   isAuthReady: boolean;
   isAddModalOpen: boolean;
@@ -32,16 +36,17 @@ interface AppContextType {
   setInitialGoalId: (id: string | null) => void;
   login: (email: string) => void;
   logout: () => void;
-  activateLicense: (code: string) => boolean;
   addExpense: (exp: Omit<Expense, 'id'>) => Promise<void>;
   updateExpense: (id: string, updates: Partial<Expense>) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
   addIncome: (inc: Omit<Income, 'id'>) => Promise<void>;
   updateIncome: (id: string, updates: Partial<Income>) => Promise<void>;
   deleteIncome: (id: string) => Promise<void>;
-  addCategory: (cat: Omit<Category, 'id'>) => Promise<void>;
+  addCategory: (cat: Omit<Category, 'id'>, options?: { silent?: boolean }) => Promise<Category>;
   updateCategory: (id: string, updates: Partial<Category>) => Promise<void>;
-  deleteCategory: (id: string) => Promise<void>;
+  deleteCategory: (id: string, reassignToCategoryId?: string) => Promise<void>;
+  reorderCategories: (orderedCategories: Category[]) => Promise<void>;
+  renameSubcategory: (categoryId: string, oldName: string, newName: string) => Promise<void>;
   addAccount: (acc: Omit<Account, 'id'>) => Promise<void>;
   updateAccount: (id: string, updates: Partial<Account>) => Promise<void>;
   deleteAccount: (id: string) => Promise<void>;
@@ -63,17 +68,38 @@ interface AppContextType {
   aiInsights?: any;
   updateAIInsights: (insights: any) => void;
   migrateAugustDataToSeptember: (force?: boolean) => void;
+  applyTunisianFamilyTemplate: () => Promise<void>;
 }
 
-const DEFAULT_CATEGORIES: Category[] = [
-  { id: 'cat-food', name: 'الطعام والمطاعم', color: '#10b981', icon: 'Utensils', type: 'need' },
-  { id: 'cat-groceries', name: 'القفة والمؤونة', color: '#06b6d4', icon: 'ShoppingBag', type: 'need' },
-  { id: 'cat-baby', name: 'لوازم الرضيع 👶', color: '#8b5cf6', icon: 'Baby', type: 'need' },
-  { id: 'cat-bills', name: 'الفواتير والخدمات (ستاغ)', color: '#f59e0b', icon: 'Zap', type: 'need' },
-  { id: 'cat-transport', name: 'النقل والمواصلات', color: '#3b82f6', icon: 'Car', type: 'need' },
-  { id: 'cat-health', name: 'الصحة والدواء', color: '#ef4444', icon: 'HeartPulse', type: 'need' },
-  { id: 'cat-savings', name: 'الادخار والاستثمار', color: '#10b981', icon: 'PiggyBank', type: 'saving' }
-];
+const CATEGORIES_STORAGE_KEY = 'masarifi_categories_v1';
+
+function sortCategoriesByOrder(list: Category[]): Category[] {
+  return [...list].sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER));
+}
+
+function loadInitialCategories(): Category[] {
+  try {
+    const raw = safeStorage.getItem(CATEGORIES_STORAGE_KEY);
+    if (!raw) return DEFAULT_CATEGORIES;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_CATEGORIES;
+    const valid = parsed
+      .filter((item): item is Category => Boolean(item && typeof item.id === 'string' && typeof item.name === 'string'))
+      .map((item, idx): Category => ({
+        ...item,
+        color: typeof item.color === 'string' && item.color ? item.color : '#10b981',
+        icon: resolveIconName(item.icon),
+        type: item.type === 'want' || item.type === 'saving' ? item.type : 'need',
+        subcategories: Array.isArray(item.subcategories)
+          ? item.subcategories.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).map((s) => s.trim())
+          : [],
+        order: typeof item.order === 'number' ? item.order : idx,
+      }));
+    return valid.length > 0 ? sortCategoriesByOrder(valid) : DEFAULT_CATEGORIES;
+  } catch {
+    return DEFAULT_CATEGORIES;
+  }
+}
 
 const DEFAULT_ACCOUNTS: Account[] = [
   { id: 'cash', name: 'السيولة النقدية (البيت)', balance: 450, type: 'cash' },
@@ -85,7 +111,15 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [income, setIncome] = useState<Income[]>([]);
-  const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
+  const [categories, setCategories] = useState<Category[]>(loadInitialCategories);
+
+  useEffect(() => {
+    try {
+      safeStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [categories]);
   const [accounts, setAccounts] = useState<Account[]>(DEFAULT_ACCOUNTS);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [goals, setGoals] = useState<Goal[]>([
@@ -117,17 +151,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const migrateAugustDataToSeptember = () => {
     toast.success('تم ترحيل البيانات بنجاح');
   };
-  
-  // Trial and license state
-  const [isLicensed, setIsLicensed] = useState<boolean>(() => {
-    return safeStorage.getItem('masarifi_licensed') === 'true';
-  });
-  const [licensePlan, setLicensePlan] = useState<string>(() => {
-    return safeStorage.getItem('masarifi_license_plan') || 'تجريبي';
-  });
-  const [activationCode, setActivationCode] = useState<string>(() => {
-    return safeStorage.getItem('masarifi_activation_code') || '';
-  });
+  useEffect(() => {
+    ['masarifi_licensed', 'masarifi_license_plan', 'masarifi_activation_code', 'masarifi_admin_codes'].forEach(key => {
+      safeStorage.removeItem(key);
+    });
+  }, []);
 
   const [user, setUser] = useState<{ email: string; displayName?: string } | null>(() => {
     const saved = safeStorage.getItem('masarifi_user_email');
@@ -151,132 +179,251 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toast.success('تم تسجيل الخروج بنجاح');
   };
 
-  const activateLicense = (code: string): boolean => {
-    const clean = code.trim().toUpperCase();
-    // Valid sample codes or any 8-char code generated by admin
-    if (clean.length >= 6 || clean === 'PRO2026' || clean === 'FAMILY2026' || clean.startsWith('MASARIFI')) {
-      setIsLicensed(true);
-      setLicensePlan('نسخة PRO كاملة');
-      setActivationCode(clean);
-      safeStorage.setItem('masarifi_licensed', 'true');
-      safeStorage.setItem('masarifi_license_plan', 'نسخة PRO كاملة');
-      safeStorage.setItem('masarifi_activation_code', clean);
-      toast.success('🎉 تم تفعيل التطبيق بنجاح! استمتع بكافة الميزات.');
-      return true;
-    }
-    toast.error('❌ كود التفعيل غير صحيح. يرجى التأكد من الكود.');
-    return false;
-  };
-
-  const checkLicense = useCallback(() => {
-    if (!isLicensed) {
-      toast.error('⚠️ أنت تستخدم النسخة التجريبية. يرجى إدخال كود تفعيل صحيح من صفحة الباقات لإضافة أو تعديل العمليات.');
-      return false;
-    }
-    return true;
-  }, [isLicensed]);
 
   // Wrapped actions
   const addExpense = async (exp: Omit<Expense, 'id'>) => {
-    if (!checkLicense()) return;
     const newExp: Expense = { ...exp, id: 'exp-' + Date.now(), createdAt: new Date().toISOString() };
     setExpenses(prev => [newExp, ...prev]);
     toast.success('تمت إضافة المصروف بنجاح');
   };
 
   const updateExpense = async (id: string, updates: Partial<Expense>) => {
-    if (!checkLicense()) return;
     setExpenses(prev => prev.map(e => e.id === id ? { ...e, ...updates } : e));
     toast.success('تم تحديث المصروف بنجاح');
   };
 
   const deleteExpense = async (id: string) => {
-    if (!checkLicense()) return;
     setExpenses(prev => prev.filter(e => e.id !== id));
     toast.success('تم حذف المصروف');
   };
 
   const addIncome = async (inc: Omit<Income, 'id'>) => {
-    if (!checkLicense()) return;
     const newInc: Income = { ...inc, id: 'inc-' + Date.now(), createdAt: new Date().toISOString() };
     setIncome(prev => [newInc, ...prev]);
     toast.success('تمت إضافة الدخل بنجاح');
   };
 
   const updateIncome = async (id: string, updates: Partial<Income>) => {
-    if (!checkLicense()) return;
     setIncome(prev => prev.map(i => i.id === id ? { ...i, ...updates } : i));
     toast.success('تم تحديث الدخل');
   };
 
   const deleteIncome = async (id: string) => {
-    if (!checkLicense()) return;
     setIncome(prev => prev.filter(i => i.id !== id));
     toast.success('تم حذف الدخل');
   };
 
-  const addCategory = async (cat: Omit<Category, 'id'>) => {
-    if (!checkLicense()) return;
-    const newCat: Category = { ...cat, id: 'cat-' + Date.now() };
-    setCategories(prev => [...prev, newCat]);
-    toast.success('تمت إضافة الفئة');
+  const addCategory = async (cat: Omit<Category, 'id'>, options?: { silent?: boolean }): Promise<Category> => {
+    const uniqueSubcats: string[] = [];
+    const seen = new Set<string>();
+    for (const sub of cat.subcategories || []) {
+      const trimmed = sub.trim();
+      const norm = normalizeArabic(trimmed);
+      if (trimmed && !seen.has(norm)) {
+        seen.add(norm);
+        uniqueSubcats.push(trimmed);
+      }
+    }
+
+    const newCat: Category = {
+      ...cat,
+      name: cat.name.trim(),
+      icon: resolveIconName(cat.icon),
+      color: cat.color || '#10b981',
+      type: cat.type || 'need',
+      subcategories: uniqueSubcats,
+      id: `cat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    };
+
+    setCategories(prev => {
+      const nextOrder = typeof newCat.order === 'number' ? newCat.order : prev.length;
+      return [...prev, { ...newCat, order: nextOrder }];
+    });
+    if (!options?.silent) {
+      toast.success('تمت إضافة الفئة بنجاح');
+    }
+    return newCat;
   };
 
   const updateCategory = async (id: string, updates: Partial<Category>) => {
-    if (!checkLicense()) return;
-    setCategories(prev => prev.map(c => c.id === id ? { ...c, ...updates } : c));
+    const cleanUpdates: Partial<Category> = { ...updates };
+    if (typeof cleanUpdates.name === 'string') {
+      cleanUpdates.name = cleanUpdates.name.trim();
+    }
+    if (typeof cleanUpdates.icon === 'string') {
+      cleanUpdates.icon = resolveIconName(cleanUpdates.icon);
+    }
+    if (Array.isArray(cleanUpdates.subcategories)) {
+      const unique: string[] = [];
+      const seen = new Set<string>();
+      for (const sub of cleanUpdates.subcategories) {
+        const trimmed = sub.trim();
+        const norm = normalizeArabic(trimmed);
+        if (trimmed && !seen.has(norm)) {
+          seen.add(norm);
+          unique.push(trimmed);
+        }
+      }
+      cleanUpdates.subcategories = unique;
+    }
+
+    setCategories(prev =>
+      prev.map(c => (c.id === id ? { ...c, ...cleanUpdates } : c))
+    );
   };
 
-  const deleteCategory = async (id: string) => {
-    if (!checkLicense()) return;
-    setCategories(prev => prev.filter(c => c.id !== id));
+  const deleteCategory = async (id: string, reassignToCategoryId?: string) => {
+    setCategories(prev =>
+      prev
+        .filter(c => c.id !== id)
+        .map((c, idx) => ({ ...c, order: idx }))
+    );
+
+    if (reassignToCategoryId && reassignToCategoryId !== id) {
+      setExpenses(prev =>
+        prev.map(e =>
+          e.categoryId === id ? { ...e, categoryId: reassignToCategoryId, subcategoryId: undefined } : e
+        )
+      );
+      setRecurringExpenses(prev =>
+        prev.map(re =>
+          re.categoryId === id ? { ...re, categoryId: reassignToCategoryId, subcategoryId: undefined } : re
+        )
+      );
+    }
+  };
+
+  const reorderCategories = async (orderedCategories: Category[]) => {
+    setCategories(orderedCategories.map((cat, idx) => ({ ...cat, order: idx })));
+  };
+
+  const renameSubcategory = async (categoryId: string, oldName: string, newName: string) => {
+    const trimmedOld = oldName.trim();
+    const trimmedNew = newName.trim();
+    if (!trimmedOld || !trimmedNew || trimmedOld === trimmedNew) return;
+
+    setCategories(prev =>
+      prev.map(c => {
+        if (c.id !== categoryId) return c;
+        const current = c.subcategories || [];
+        const normNew = normalizeArabic(trimmedNew);
+        const renamed: string[] = [];
+        const seen = new Set<string>();
+        for (const sub of current) {
+          const candidate = sub === trimmedOld ? trimmedNew : sub;
+          const norm = normalizeArabic(candidate);
+          if (!seen.has(norm)) {
+            seen.add(norm);
+            renamed.push(candidate);
+          }
+        }
+        if (!seen.has(normNew)) {
+          renamed.push(trimmedNew);
+        }
+        return { ...c, subcategories: renamed };
+      })
+    );
+
+    setExpenses(prev =>
+      prev.map(e =>
+        e.categoryId === categoryId && e.subcategoryId === trimmedOld
+          ? { ...e, subcategoryId: trimmedNew }
+          : e
+      )
+    );
+
+    setRecurringExpenses(prev =>
+      prev.map(re =>
+        re.categoryId === categoryId && re.subcategoryId === trimmedOld
+          ? { ...re, subcategoryId: trimmedNew }
+          : re
+      )
+    );
+  };
+
+  const applyTunisianFamilyTemplate = async () => {
+    const mergeWithTemplate = (base: Category[]) => {
+      let added = 0;
+      let mergedSubs = 0;
+      const next = [...base];
+      const indexByNorm = new Map<string, number>();
+      next.forEach((c, idx) => indexByNorm.set(normalizeCategoryName(c.name), idx));
+
+      for (const tc of TUNISIAN_FAMILY_TEMPLATE_CATEGORIES) {
+        const norm = normalizeCategoryName(tc.name);
+        const existingIdx = indexByNorm.get(norm);
+        if (existingIdx !== undefined) {
+          const existing = next[existingIdx];
+          const curSubs = existing.subcategories || [];
+          const curNorm = new Set(curSubs.map(normalizeArabic));
+          const missing = (tc.subcategories || []).filter(s => !curNorm.has(normalizeArabic(s)));
+          if (missing.length > 0) {
+            next[existingIdx] = { ...existing, subcategories: [...curSubs, ...missing] };
+            mergedSubs += missing.length;
+          }
+        } else {
+          const hasIdCollision = next.some(c => c.id === tc.id);
+          const id = hasIdCollision ? `${tc.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` : tc.id;
+          next.push({ ...tc, id, order: next.length });
+          indexByNorm.set(norm, next.length - 1);
+          added++;
+        }
+      }
+      return { next, added, mergedSubs };
+    };
+
+    const preview = mergeWithTemplate(categories);
+    if (preview.added > 0 || preview.mergedSubs > 0) {
+      setCategories(prev => mergeWithTemplate(prev).next);
+      toast.success(
+        preview.added > 0 && preview.mergedSubs > 0
+          ? `تمت إضافة ${preview.added} فئات ودمج ${preview.mergedSubs} تصنيفاً فرعياً`
+          : preview.added > 0
+          ? `تمت إضافة ${preview.added} فئات من قالب العائلة التونسية`
+          : `تمت إضافة ${preview.mergedSubs} تصنيفاً فرعياً جديداً`
+      );
+    } else {
+      toast.success('جميع فئات قالب العائلة التونسية مضافة ومحدّثة بالفعل');
+    }
   };
 
   const addAccount = async (acc: Omit<Account, 'id'>) => {
-    if (!checkLicense()) return;
     const newAcc: Account = { ...acc, id: 'acc-' + Date.now() };
     setAccounts(prev => [...prev, newAcc]);
     toast.success('تمت إضافة الحساب');
   };
 
   const updateAccount = async (id: string, updates: Partial<Account>) => {
-    if (!checkLicense()) return;
     setAccounts(prev => prev.map(a => a.id === id ? { ...a, ...updates } : a));
   };
 
   const deleteAccount = async (id: string) => {
-    if (!checkLicense()) return;
     setAccounts(prev => prev.filter(a => a.id !== id));
   };
 
   const addDebt = async (debt: Omit<Debt, 'id'>) => {
-    if (!checkLicense()) return;
     const newDebt: Debt = { ...debt, id: 'debt-' + Date.now() };
     setDebts(prev => [newDebt, ...prev]);
     toast.success('تم تسجيل الدين بنجاح');
   };
 
   const toggleDebtPaid = async (id: string) => {
-    if (!checkLicense()) return;
     setDebts(prev => prev.map(d => d.id === id ? { ...d, isSettled: !d.isSettled } : d));
     toast.success('تم تحديث حالة الدين');
   };
 
   const deleteDebt = async (id: string) => {
-    if (!checkLicense()) return;
     setDebts(prev => prev.filter(d => d.id !== id));
     toast.success('تم حذف الدين');
   };
 
   const addGamaeya = async (gamaeya: Omit<Gamaeya, 'id'>) => {
-    if (!checkLicense()) return;
     const newG: Gamaeya = { ...gamaeya, id: 'gam-' + Date.now(), paidMonths: [] };
     setGamaeyaList(prev => [...prev, newG]);
     toast.success('تم إنشاء الجمعية بنجاح');
   };
 
   const payGamaeyaMonth = async (id: string, monthNum: number) => {
-    if (!checkLicense()) return;
     setGamaeyaList(prev => prev.map(g => {
       if (g.id !== id) return g;
       const pm = g.paidMonths || [];
@@ -287,30 +434,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteGamaeya = async (id: string) => {
-    if (!checkLicense()) return;
     setGamaeyaList(prev => prev.filter(g => g.id !== id));
     toast.success('تم حذف الجمعية');
   };
 
   const addGoal = async (goal: Omit<Goal, 'id'>) => {
-    if (!checkLicense()) return;
     const newG: Goal = { ...goal, id: 'goal-' + Date.now() };
     setGoals(prev => [...prev, newG]);
     toast.success('تمت إضافة الهدف بنجاح');
   };
 
   const updateGoal = async (id: string, updates: Partial<Goal>) => {
-    if (!checkLicense()) return;
     setGoals(prev => prev.map(g => g.id === id ? { ...g, ...updates } : g));
   };
 
   const deleteGoal = async (id: string) => {
-    if (!checkLicense()) return;
     setGoals(prev => prev.filter(g => g.id !== id));
   };
 
   const setBudget = async (budget: Budget) => {
-    if (!checkLicense()) return;
     setBudgets(prev => {
       const index = prev.findIndex(b => b.month === budget.month);
       if (index >= 0) {
@@ -339,9 +481,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     completeOnboarding,
     theme,
     userName,
-    isLicensed,
-    licensePlan,
-    activationCode,
     user,
     isAuthReady,
     isAddModalOpen,
@@ -352,7 +491,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setInitialGoalId,
     login,
     logout,
-    activateLicense,
     addExpense,
     updateExpense,
     deleteExpense,
@@ -362,6 +500,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addCategory,
     updateCategory,
     deleteCategory,
+    reorderCategories,
+    renameSubcategory,
     addAccount,
     updateAccount,
     deleteAccount,
@@ -382,10 +522,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     removeNotification,
     aiInsights,
     updateAIInsights,
-    migrateAugustDataToSeptember
+    migrateAugustDataToSeptember,
+    applyTunisianFamilyTemplate
   }), [
     expenses, income, categories, accounts, budgets, goals, debts, gamaeyaList, recurringExpenses,
-    currency, setCurrency, hasCompletedOnboarding, completeOnboarding, theme, userName, isLicensed, licensePlan, activationCode, user, isAuthReady,
+    currency, setCurrency, hasCompletedOnboarding, completeOnboarding, theme, userName, user, isAuthReady,
     isAddModalOpen, editingExpense, initialGoalId, dailyBudget, rollingBudgetEnabled, firstDayOfMonth, notifications, aiInsights
   ]);
 

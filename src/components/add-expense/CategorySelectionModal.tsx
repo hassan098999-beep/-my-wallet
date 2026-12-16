@@ -6,6 +6,7 @@ import { DynamicIcon } from '../DynamicIcon';
 import { ColorPicker } from '../ColorPicker';
 import { IconSelect } from '../IconSelect';
 import { Category } from '../../types';
+import { normalizeArabic } from '../../constants/categoryCatalog';
 
 interface CategorySelectionModalProps {
   type: 'expense' | 'income' | 'transfer';
@@ -121,7 +122,7 @@ export const CategorySelectionModal: React.FC<CategorySelectionModalProps> = ({
             <div className="relative shrink-0">
               <input
                 type="text"
-                placeholder="ابحث عن فئة..."
+                placeholder="ابحث عن فئة أو تصنيف فرعي..."
                 value={categorySearchQuery}
                 onChange={(e) => setCategorySearchQuery(e.target.value)}
                 className="w-full pl-3 pr-10 py-3 rounded-xl border-2 border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-sm font-bold outline-none focus:border-rose-500 transition-colors"
@@ -211,13 +212,13 @@ export const CategorySelectionModal: React.FC<CategorySelectionModalProps> = ({
 
                     <div className="space-y-1">
                       <span className="text-[9px] font-black text-slate-400 block text-right">اللون</span>
-                      <ColorPicker value={newCatColor} onChange={setNewCatColor} />
+                      <ColorPicker value={newCatColor} onChange={setNewCatColor} compact />
                     </div>
                   </div>
 
                   <div className="space-y-1">
                     <span className="text-[9px] font-black text-slate-400 block text-right">الأيقونة</span>
-                    <IconSelect value={newCatIcon} onChange={setNewCatIcon} className="w-full !h-[36px]" />
+                    <IconSelect value={newCatIcon} onChange={setNewCatIcon} accentColor={newCatColor} className="w-full !h-[36px]" />
                   </div>
 
                   <button
@@ -281,22 +282,32 @@ export const CategorySelectionModal: React.FC<CategorySelectionModalProps> = ({
             )}
 
             <div className="grid grid-cols-4 gap-4 overflow-y-auto custom-scrollbar pb-2">
-              {categories.filter(cat => cat.name.toLowerCase().includes(categorySearchQuery.toLowerCase())).map((cat) => (
+              {categories
+                .filter((cat) => {
+                  const q = normalizeArabic(categorySearchQuery);
+                  if (!q) return true;
+                  if (normalizeArabic(cat.name).includes(q)) return true;
+                  return (cat.subcategories || []).some((sub) => normalizeArabic(sub).includes(q));
+                })
+                .map((cat) => (
                 <button
                   key={cat.id}
                   onClick={() => { hapticFeedback('light'); setCategoryId(cat.id); setSubcategoryId(''); setActiveView('main'); }}
-                  className="flex flex-col items-center gap-2 group"
+                  className="flex flex-col items-center gap-1.5 group cursor-pointer"
                 >
                   <div 
                     className={cn(
-                      "w-14 h-14 rounded-2xl flex items-center justify-center text-white transition-all",
-                      categoryId === cat.id ? "ring-4 ring-offset-2 ring-opacity-50 scale-110" : "opacity-80 group-hover:opacity-100"
+                      "w-14 h-14 rounded-2xl flex items-center justify-center text-white transition-all relative",
+                      categoryId === cat.id ? "ring-4 ring-offset-2 ring-opacity-50 scale-110" : "opacity-85 group-hover:opacity-100"
                     )}
                     style={{ backgroundColor: cat.color, '--tw-ring-color': cat.color } as any}
                   >
                     <DynamicIcon name={cat.icon || 'Circle'} size={24} />
                   </div>
-                  <span className="text-[10px] font-bold text-center text-slate-700 dark:text-slate-300">{cat.name}</span>
+                  <span className="text-[10px] font-bold text-center text-slate-700 dark:text-slate-300 line-clamp-2 leading-tight">{cat.name}</span>
+                  {(cat.subcategories?.length || 0) > 0 && (
+                    <span className="text-[9px] font-semibold text-slate-400 -mt-1">{cat.subcategories!.length} فرعي</span>
+                  )}
                 </button>
               ))}
             </div>
