@@ -474,7 +474,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Wrapped actions
   const addExpense = async (exp: Omit<Expense, 'id'>) => {
-    const newExp: Expense = { ...exp, id: 'exp-' + Date.now(), createdAt: new Date().toISOString() };
+    const newExp: Expense = {
+      ...exp,
+      id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: exp.createdAt || new Date().toISOString(),
+    };
     setExpenses(prev => [newExp, ...prev]);
     toast.success('تمت إضافة المصروف بنجاح');
   };
@@ -490,7 +494,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addIncome = async (inc: Omit<Income, 'id' | 'createdAt'> & { createdAt?: string }) => {
-    const newInc: Income = { ...inc, id: 'inc-' + Date.now(), createdAt: inc.createdAt || new Date().toISOString() };
+    const newInc: Income = {
+      ...inc,
+      id: `inc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: inc.createdAt || new Date().toISOString(),
+    };
     setIncome(prev => [newInc, ...prev]);
     toast.success('تمت إضافة الدخل بنجاح');
   };

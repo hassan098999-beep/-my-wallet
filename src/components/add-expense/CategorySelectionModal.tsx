@@ -1,22 +1,21 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { ChevronLeft, Layers, AlignLeft, Search, X, Plus, Sparkles, Check } from 'lucide-react';
+import { ChevronRight, Layers, AlignLeft, Search, X, Plus, Sparkles, Check } from 'lucide-react';
 import { cn, hapticFeedback } from '../../utils';
 import { DynamicIcon } from '../DynamicIcon';
 import { ColorPicker } from '../ColorPicker';
 import { IconSelect } from '../IconSelect';
 import { Category } from '../../types';
 import { normalizeArabic } from '../../constants/categoryCatalog';
+import { AddExpenseSubView, COMMON_INCOME_SOURCES, TransactionType } from './utils';
 
 interface CategorySelectionModalProps {
-  type: 'expense' | 'income' | 'transfer';
-  bgColor: string;
+  type: TransactionType;
   source: string;
   setSource: (src: string) => void;
   categoryId: string;
-  setCategoryId: (id: string) => void;
-  setSubcategoryId: (sub: string) => void;
-  setActiveView: (view: 'main' | 'category' | 'account' | 'toAccount' | 'details') => void;
+  onSelectCategory: (id: string, subcategory?: string) => void;
+  setActiveView: (view: AddExpenseSubView) => void;
   categorySearchQuery: string;
   setCategorySearchQuery: (q: string) => void;
   categories: Category[];
@@ -34,14 +33,26 @@ interface CategorySelectionModalProps {
   handleCreateCustomCategory: () => void;
 }
 
+const QUICK_CAT_SUGGESTIONS: Array<{
+  name: string;
+  icon: string;
+  color: string;
+  type: 'need' | 'want' | 'saving';
+}> = [
+  { name: 'مدرسة', icon: 'BookOpen', color: '#3b82f6', type: 'need' },
+  { name: 'سيارة', icon: 'Car', color: '#ef4444', type: 'need' },
+  { name: 'ديون', icon: 'Wallet', color: '#10b981', type: 'saving' },
+  { name: 'صحة', icon: 'HeartPulse', color: '#ec4899', type: 'need' },
+  { name: 'سفر', icon: 'Plane', color: '#8b5cf6', type: 'want' },
+  { name: 'تسوق', icon: 'ShoppingBag', color: '#f59e0b', type: 'want' },
+];
+
 export const CategorySelectionModal: React.FC<CategorySelectionModalProps> = ({
   type,
-  bgColor,
   source,
   setSource,
   categoryId,
-  setCategoryId,
-  setSubcategoryId,
+  onSelectCategory,
   setActiveView,
   categorySearchQuery,
   setCategorySearchQuery,
@@ -59,257 +70,359 @@ export const CategorySelectionModal: React.FC<CategorySelectionModalProps> = ({
   setNewCatType,
   handleCreateCustomCategory,
 }) => {
+  const normQuery = normalizeArabic(categorySearchQuery);
+
+  const filteredCategories = categories.filter((cat) => {
+    if (!normQuery) return true;
+    if (normalizeArabic(cat.name).includes(normQuery)) return true;
+    return (cat.subcategories || []).some((sub) => normalizeArabic(sub).includes(normQuery));
+  });
+
+  const handleClose = () => {
+    hapticFeedback('light');
+    setCategorySearchQuery('');
+    setIsAddingCustomCategory(false);
+    setActiveView('main');
+  };
+
   return (
-    <motion.div 
-      initial={{ x: '100%', opacity: 0.5 }} 
-      animate={{ x: 0, opacity: 1 }} 
-      exit={{ x: '100%', opacity: 0.5 }} 
-      transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }}
-      className="absolute inset-0 bg-white dark:bg-slate-900 z-10 flex flex-col"
+    <motion.div
+      initial={{ opacity: 0, x: -24 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -24 }}
+      transition={{ duration: 0.18, ease: 'easeOut' }}
+      className="absolute inset-0 bg-white dark:bg-[#0c121e] z-20 flex flex-col font-tajawal"
     >
-      <div className={cn("flex items-center p-4 text-white shrink-0 pt-[env(safe-area-inset-top)]", bgColor)}>
-        <button onClick={() => { hapticFeedback('light'); setActiveView('main'); }} className="p-2 hover:bg-white/10 rounded-full transition-colors mr-2">
-          <ChevronLeft size={24} />
-        </button>
-        <h2 className="text-lg font-bold">{type === 'income' ? 'اختر المصدر' : 'اختر الفئة'}</h2>
+      <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-200/80 dark:border-slate-800 shrink-0 pt-[calc(0.875rem+env(safe-area-inset-top))]">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="العودة"
+            className="w-9 h-9 flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <ChevronRight size={22} />
+          </button>
+          <h2 className="text-base md:text-lg font-black text-slate-900 dark:text-white">
+            {type === 'income' ? 'اختر مصدر الدخل' : 'جميع الفئات والتصنيفات'}
+          </h2>
+        </div>
+        {type !== 'income' && (
+          <span className="text-xs font-bold text-slate-400 dark:text-slate-500 font-mono tabular-nums">
+            {categories.length}
+          </span>
+        )}
       </div>
-      <div className="flex-1 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+
+      <div className="flex-1 overflow-y-auto custom-scrollbar p-4 md:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
         {type === 'income' ? (
-          <div className="space-y-8">
-            <div className="space-y-4">
-              <label className="text-xs font-semibold text-slate-500 flex items-center gap-2">
-                <Layers size={16} /> مصادر شائعة
+          <div className="space-y-6 max-w-lg mx-auto">
+            <div className="space-y-3">
+              <label className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                <Layers size={15} /> مصادر شائعة
               </label>
-              <div className="flex flex-wrap gap-2.5">
-                {['راتب', 'عمل حر', 'مكافأة', 'هدية', 'استثمار', 'أخرى'].map(src => (
-                  <button 
-                    key={src}
-                    onClick={() => { hapticFeedback('light'); setSource(src); setCategoryId(''); setActiveView('main'); }}
-                    className={cn(
-                      "px-4 py-2 rounded-xl text-xs font-bold transition-all active:scale-95 border-2",
-                      source === src 
-                        ? "bg-emerald-500 border-emerald-500 text-white shadow-md shadow-emerald-500/20" 
-                        : "bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-emerald-500/30"
-                    )}
-                  >
-                    {src}
-                  </button>
-                ))}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {COMMON_INCOME_SOURCES.map((src) => {
+                  const isSelected = source === src.name;
+                  return (
+                    <button
+                      type="button"
+                      key={src.id}
+                      onClick={() => {
+                        hapticFeedback('light');
+                        setSource(src.name);
+                        setActiveView('main');
+                      }}
+                      className={cn(
+                        'flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-bold transition-all border cursor-pointer',
+                        isSelected
+                          ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm shadow-emerald-600/20'
+                          : 'bg-slate-50 dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-400/60'
+                      )}
+                    >
+                      <DynamicIcon name={src.icon} size={16} />
+                      <span>{src.name}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-            <div className="space-y-4">
-              <label className="text-xs font-semibold text-slate-500 flex items-center gap-2">
-                <AlignLeft size={16} /> مصدر مخصص
+
+            <div className="space-y-3">
+              <label className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                <AlignLeft size={15} /> مصدر مخصص
               </label>
               <input
                 type="text"
                 value={source}
-                onChange={(e) => { setSource(e.target.value); setCategoryId(''); }}
+                onChange={(e) => setSource(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && source.trim()) {
+                    e.preventDefault();
+                    setActiveView('main');
+                  }
+                }}
                 placeholder="أدخل مصدر الدخل..."
-                className="w-full px-3 py-2.5 rounded-xl border-2 border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs font-bold outline-none focus:border-emerald-500 transition-colors"
+                className="input-field"
               />
-              <button 
-                onClick={() => { hapticFeedback('light'); setActiveView('main'); }}
+              <button
+                type="button"
+                onClick={() => {
+                  hapticFeedback('light');
+                  setActiveView('main');
+                }}
                 disabled={!source.trim()}
-                className="w-full py-3 bg-emerald-500 text-white rounded-xl font-bold disabled:opacity-50 shadow-lg shadow-emerald-500/20 active:scale-95 transition-all text-sm"
+                className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black disabled:opacity-50 shadow-sm shadow-emerald-600/20 transition-all text-sm cursor-pointer"
               >
                 تأكيد المصدر
               </button>
             </div>
           </div>
         ) : (
-          <div className="flex flex-col h-full space-y-4">
-            <div className="relative shrink-0">
-              <input
-                type="text"
-                placeholder="ابحث عن فئة أو تصنيف فرعي..."
-                value={categorySearchQuery}
-                onChange={(e) => setCategorySearchQuery(e.target.value)}
-                className="w-full pl-3 pr-10 py-3 rounded-xl border-2 border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-sm font-bold outline-none focus:border-rose-500 transition-colors"
-              />
-              <Search className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-            </div>
-
-            {/* Inline Form to add custom category */}
-            {isAddingCustomCategory ? (
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className="bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/60 p-4 rounded-2xl space-y-3 shrink-0"
-                dir="rtl"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-slate-800 dark:text-slate-200">إنشاء تصنيف مخصص جديد 🎨</span>
-                  <button 
-                    type="button"
-                    onClick={() => setIsAddingCustomCategory(false)}
-                    className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-all"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="grid grid-cols-1 gap-2.5">
-                    <input 
-                      type="text" 
-                      value={newCatName} 
-                      onChange={(e) => setNewCatName(e.target.value)} 
-                      placeholder="اسم التصنيف (مثل: مدرسة، سيارة)..."
-                      className="w-full px-3 py-2.5 text-xs font-bold rounded-xl border-2 border-slate-150 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-white outline-none focus:border-rose-500 transition-all text-right"
-                    />
-                  </div>
-
-                  {/* Quick Suggestion Templates */}
-                  <div className="space-y-1.5">
-                    <span className="text-[9px] font-black text-slate-400 block text-right">💡 اقتراحات سريعة جاهزة:</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {[
-                        { name: 'مدرسة', icon: 'Book', color: '#3b82f6', type: 'need', label: '🏫 مدرسة' },
-                        { name: 'سيارة', icon: 'Car', color: '#ef4444', type: 'need', label: '🚗 سيارة' },
-                        { name: 'ديون', icon: 'Wallet', color: '#10b981', type: 'saving', label: '💸 ديون' },
-                        { name: 'صحة', icon: 'HeartPulse', color: '#ec4899', type: 'need', label: '🏥 صحة' },
-                        { name: 'سفر', icon: 'Plane', color: '#8b5cf6', type: 'want', label: '✈️ سفر' },
-                        { name: 'تسوق', icon: 'ShoppingBag', color: '#f59e0b', type: 'want', label: '🛍️ تسوق' },
-                      ].map((tmpl) => (
-                        <button
-                          type="button"
-                          key={tmpl.name}
-                          onClick={() => {
-                            hapticFeedback('light');
-                            setNewCatName(tmpl.name);
-                            setNewCatIcon(tmpl.icon);
-                            setNewCatColor(tmpl.color);
-                            setNewCatType(tmpl.type as any);
-                          }}
-                          className={cn(
-                            "px-2.5 py-1.5 rounded-lg border text-[10px] font-bold transition-all flex items-center gap-1 cursor-pointer",
-                            newCatName === tmpl.name
-                              ? "bg-rose-500 border-rose-500 text-white shadow-sm"
-                              : "bg-white dark:bg-slate-900 border-slate-150 dark:border-slate-850 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                          )}
-                        >
-                          {tmpl.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-1">
-                      <span className="text-[9px] font-black text-slate-400 block text-right">النوع</span>
-                      <select 
-                        value={newCatType}
-                        onChange={(e) => setNewCatType(e.target.value as any)}
-                        className="w-full px-2 py-2 text-xs font-bold rounded-xl border-2 border-slate-150 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-white outline-none text-right"
-                      >
-                        <option value="need">احتياجات أساسية</option>
-                        <option value="want">رغبات ونمط حياة</option>
-                        <option value="saving">ادخار واستثمار</option>
-                      </select>
-                    </div>
-
-                    <div className="space-y-1">
-                      <span className="text-[9px] font-black text-slate-400 block text-right">اللون</span>
-                      <ColorPicker value={newCatColor} onChange={setNewCatColor} compact />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <span className="text-[9px] font-black text-slate-400 block text-right">الأيقونة</span>
-                    <IconSelect value={newCatIcon} onChange={setNewCatIcon} accentColor={newCatColor} className="w-full !h-[36px]" />
-                  </div>
-
+          <div className="space-y-5">
+            {/* Search & Add custom trigger */}
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-1">
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="ابحث عن فئة أو تصنيف فرعي..."
+                  value={categorySearchQuery}
+                  onChange={(e) => setCategorySearchQuery(e.target.value)}
+                  className="input-field pr-10 pl-9"
+                />
+                <Search className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+                {categorySearchQuery && (
                   <button
                     type="button"
-                    onClick={handleCreateCustomCategory}
-                    disabled={!newCatName.trim()}
-                    className="w-full py-2.5 bg-rose-500 hover:bg-rose-600 text-white font-black text-xs rounded-xl shadow-md shadow-rose-500/10 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
+                    aria-label="مسح البحث"
+                    onClick={() => setCategorySearchQuery('')}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                   >
-                    <Check size={14} />
-                    <span>تأكيد وإنشاء التصنيف</span>
+                    <X size={15} />
+                  </button>
+                )}
+              </div>
+
+              {!isAddingCustomCategory && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticFeedback('light');
+                    setIsAddingCustomCategory(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors shrink-0 cursor-pointer"
+                >
+                  <Plus size={15} />
+                  <span>فئة جديدة</span>
+                </button>
+              )}
+            </div>
+
+            {/* Inline custom category form */}
+            {isAddingCustomCategory && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-slate-50 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 p-4 rounded-2xl space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-slate-800 dark:text-slate-100">
+                    إنشاء تصنيف مخصص جديد
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsAddingCustomCategory(false)}
+                    className="p-1.5 hover:bg-slate-200/60 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    <X size={15} />
                   </button>
                 </div>
-              </motion.div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => { hapticFeedback('light'); setIsAddingCustomCategory(true); }}
-                className="w-full py-2.5 rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-black text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-all flex items-center justify-center gap-1.5 shrink-0"
-                dir="rtl"
-              >
-                <Plus size={14} />
-                <span>إنشاء تصنيف مخصص جديد ✨</span>
-              </button>
-            )}
 
-            {/* Favorite Categories Quick Grid */}
-            {type === 'expense' && favoriteCategories.length > 0 && !categorySearchQuery && (
-              <div className="shrink-0 space-y-2 pb-2 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 flex items-center gap-1.5 px-1">
-                  <Sparkles size={11} className="text-rose-500 fill-rose-500" />
-                  التصنيفات الأكثر استخداماً (آخر 30 يوم)
-                </span>
-                <div className="grid grid-cols-4 gap-3.5 bg-slate-50 dark:bg-slate-800/40 p-3 rounded-2xl border border-slate-100 dark:border-slate-805/30">
-                  {favoriteCategories.map((cat) => (
+                <input
+                  type="text"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder="اسم التصنيف (مثل: مدرسة، سيارة)..."
+                  className="input-field bg-white dark:bg-slate-950/60"
+                />
+
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_CAT_SUGGESTIONS.map((tmpl) => (
                     <button
-                      key={`fav-${cat.id}`}
+                      type="button"
+                      key={tmpl.name}
                       onClick={() => {
                         hapticFeedback('light');
-                        setCategoryId(cat.id);
-                        setSubcategoryId('');
-                        setActiveView('main');
+                        setNewCatName(tmpl.name);
+                        setNewCatIcon(tmpl.icon);
+                        setNewCatColor(tmpl.color);
+                        setNewCatType(tmpl.type);
                       }}
-                      className="flex flex-col items-center gap-1.5 group/fav cursor-pointer"
+                      className={cn(
+                        'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer',
+                        newCatName === tmpl.name
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-400/60'
+                      )}
                     >
-                      <div
-                        className={cn(
-                          "w-11 h-11 rounded-xl flex items-center justify-center text-white transition-all shadow-sm group-hover/fav:scale-105",
-                          categoryId === cat.id ? "ring-2 ring-rose-500 ring-offset-2 scale-105" : "opacity-95"
-                        )}
-                        style={{ backgroundColor: cat.color, '--tw-ring-color': cat.color } as any}
-                      >
-                        <DynamicIcon name={cat.icon || 'Circle'} size={18} />
-                      </div>
-                      <span className="text-[9px] font-semibold text-center text-slate-600 dark:text-slate-400 truncate w-full px-0.5">
-                        {cat.name}
-                      </span>
+                      <DynamicIcon name={tmpl.icon} size={12} />
+                      <span>{tmpl.name}</span>
                     </button>
                   ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">النوع</span>
+                    <select
+                      value={newCatType}
+                      onChange={(e) => setNewCatType(e.target.value as 'need' | 'want' | 'saving')}
+                      className="input-field bg-white dark:bg-slate-950/60 py-2 text-xs"
+                    >
+                      <option value="need">احتياجات أساسية</option>
+                      <option value="want">رغبات ونمط حياة</option>
+                      <option value="saving">ادخار واستثمار</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">اللون</span>
+                    <ColorPicker value={newCatColor} onChange={setNewCatColor} compact />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">الأيقونة</span>
+                    <IconSelect
+                      value={newCatIcon}
+                      onChange={setNewCatIcon}
+                      accentColor={newCatColor}
+                      className="w-full !h-[38px]"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCreateCustomCategory}
+                  disabled={!newCatName.trim()}
+                  className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-xl shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Check size={15} />
+                  <span>حفظ واختيار التصنيف</span>
+                </button>
+              </motion.div>
+            )}
+
+            {/* Most used strip */}
+            {favoriteCategories.length > 0 && !normQuery && (
+              <div className="space-y-2.5">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                  <Sparkles size={12} className="text-emerald-500" />
+                  الأكثر استخداماً (آخر 30 يوماً)
+                </span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {favoriteCategories.map((cat) => {
+                    const isSelected = categoryId === cat.id;
+                    return (
+                      <button
+                        type="button"
+                        key={`fav-${cat.id}`}
+                        onClick={() => {
+                          hapticFeedback('light');
+                          onSelectCategory(cat.id);
+                          setCategorySearchQuery('');
+                          setActiveView('main');
+                        }}
+                        className={cn(
+                          'flex items-center gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer text-right',
+                          isSelected
+                            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-400 dark:border-emerald-700'
+                            : 'bg-slate-50 dark:bg-slate-900 border-slate-200/70 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                        )}
+                      >
+                        <span
+                          className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0"
+                          style={{ backgroundColor: cat.color }}
+                        >
+                          <DynamicIcon name={cat.icon || 'Circle'} size={17} />
+                        </span>
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                          {cat.name}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            <div className="grid grid-cols-4 gap-4 overflow-y-auto custom-scrollbar pb-2">
-              {categories
-                .filter((cat) => {
-                  const q = normalizeArabic(categorySearchQuery);
-                  if (!q) return true;
-                  if (normalizeArabic(cat.name).includes(q)) return true;
-                  return (cat.subcategories || []).some((sub) => normalizeArabic(sub).includes(q));
-                })
-                .map((cat) => (
-                <button
-                  key={cat.id}
-                  onClick={() => { hapticFeedback('light'); setCategoryId(cat.id); setSubcategoryId(''); setActiveView('main'); }}
-                  className="flex flex-col items-center gap-1.5 group cursor-pointer"
-                >
-                  <div 
-                    className={cn(
-                      "w-14 h-14 rounded-2xl flex items-center justify-center text-white transition-all relative",
-                      categoryId === cat.id ? "ring-4 ring-offset-2 ring-opacity-50 scale-110" : "opacity-85 group-hover:opacity-100"
-                    )}
-                    style={{ backgroundColor: cat.color, '--tw-ring-color': cat.color } as any}
-                  >
-                    <DynamicIcon name={cat.icon || 'Circle'} size={24} />
-                  </div>
-                  <span className="text-[10px] font-bold text-center text-slate-700 dark:text-slate-300 line-clamp-2 leading-tight">{cat.name}</span>
-                  {(cat.subcategories?.length || 0) > 0 && (
-                    <span className="text-[9px] font-semibold text-slate-400 -mt-1">{cat.subcategories!.length} فرعي</span>
-                  )}
-                </button>
-              ))}
+            {/* All categories grid */}
+            <div className="space-y-2.5">
+              {!normQuery && favoriteCategories.length > 0 && (
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                  كل الفئات
+                </span>
+              )}
+              {filteredCategories.length === 0 ? (
+                <div className="py-10 text-center text-xs font-bold text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-200/60 dark:border-slate-800">
+                  لا توجد فئات مطابقة لبحثك
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
+                  {filteredCategories.map((cat) => {
+                    const isSelected = categoryId === cat.id;
+                    const matchedSub = normQuery
+                      ? (cat.subcategories || []).find((s) => normalizeArabic(s).includes(normQuery))
+                      : undefined;
+                    return (
+                      <button
+                        type="button"
+                        key={cat.id}
+                        onClick={() => {
+                          hapticFeedback('light');
+                          onSelectCategory(cat.id, matchedSub);
+                          setCategorySearchQuery('');
+                          setActiveView('main');
+                        }}
+                        className={cn(
+                          'flex flex-col items-center gap-1.5 p-3 rounded-2xl border transition-all cursor-pointer group',
+                          isSelected
+                            ? 'bg-slate-900 dark:bg-white border-slate-900 dark:border-white shadow-sm'
+                            : 'bg-slate-50/80 dark:bg-slate-900/70 border-slate-200/70 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                        )}
+                      >
+                        <div
+                          className="w-11 h-11 rounded-xl flex items-center justify-center text-white transition-transform group-hover:scale-105 shrink-0"
+                          style={{ backgroundColor: cat.color }}
+                        >
+                          <DynamicIcon name={cat.icon || 'Circle'} size={21} />
+                        </div>
+                        <span
+                          className={cn(
+                            'text-[11px] font-bold text-center line-clamp-2 leading-tight',
+                            isSelected ? 'text-white dark:text-slate-900' : 'text-slate-700 dark:text-slate-200'
+                          )}
+                        >
+                          {cat.name}
+                        </span>
+                        {matchedSub ? (
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 truncate max-w-full">
+                            {matchedSub}
+                          </span>
+                        ) : (cat.subcategories?.length || 0) > 0 ? (
+                          <span
+                            className={cn(
+                              'text-[9px] font-semibold -mt-0.5',
+                              isSelected ? 'text-slate-300 dark:text-slate-600' : 'text-slate-400'
+                            )}
+                          >
+                            {cat.subcategories!.length} فرعي
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         )}
