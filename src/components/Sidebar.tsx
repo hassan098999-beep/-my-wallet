@@ -1,28 +1,24 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Home, ChartPie, History, Plus, Sparkles, SlidersHorizontal, FileText, HandCoins, BarChart3, PiggyBank, User, ShieldCheck, RefreshCcw, Layers, HeartPulse } from 'lucide-react';
+import { Home, ChartPie, History, Plus, Sparkles, SlidersHorizontal, FileText, BarChart3, PiggyBank, RefreshCcw, HeartPulse } from 'lucide-react';
 import { cn, hapticFeedback } from '../utils';
 import { motion } from 'motion/react';
 import { useAppContext } from '../store/AppContext';
 
 const mainNavItems = [
-  { path: '/', name: 'الرئيسية العائلية', icon: Home },
-  { path: '/financial-health', name: 'الصحة المالية الذكية', icon: HeartPulse },
-  { path: '/savings-indicators', name: 'مؤشرات وفرص التوفير 🛡️', icon: ShieldCheck },
-  { path: '/recurring', name: 'الالتزامات والفواتير 🔄', icon: RefreshCcw },
-  { path: '/budget', name: 'الميزانية ووتيرة الصرف', icon: ChartPie },
-  { path: '/savings', name: 'منصة الادخار الذكي', icon: PiggyBank },
-  { path: '/monthly-report', name: 'التقرير الشهري', icon: FileText },
+  { path: '/', name: 'الرئيسية', icon: Home },
+  { path: '/transactions', name: 'العمليات والدخل', icon: History },
+  { path: '/budget', name: 'الميزانية', icon: ChartPie },
+  { path: '/savings', name: 'الادخار والحصالة', icon: PiggyBank },
+  { path: '/recurring', name: 'الالتزامات والديون', icon: RefreshCcw },
 ];
 
 const subNavItems = [
-  { path: '/analytics', name: 'التحليلات والإحصائيات', icon: BarChart3 },
-  { path: '/transactions', name: 'سجل العمليات الكامل', icon: History },
-  { path: '/categories', name: 'إدارة الفئات والتصنيفات', icon: Layers },
-  { path: '/debts', name: 'الديون والقروض', icon: HandCoins },
-  { path: '/assistant', name: 'المساعد الذكي AI', icon: Sparkles },
-  { path: '/profile', name: 'الملف الشخصي', icon: User },
-  { path: '/settings', name: 'إعدادات النظام', icon: SlidersHorizontal },
+  { path: '/analytics', name: 'التحليلات', icon: BarChart3 },
+  { path: '/monthly-report', name: 'التقرير الشهري', icon: FileText },
+  { path: '/financial-health', name: 'الصحة المالية', icon: HeartPulse },
+  { path: '/assistant', name: 'المساعد الذكي', icon: Sparkles },
+  { path: '/settings', name: 'الإعدادات', icon: SlidersHorizontal },
 ];
 
 interface SidebarProps {
@@ -51,7 +47,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onAddClick }) => {
               <span className="text-[10px] font-bold px-1.5 py-0.2 bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 rounded-md">شخصي</span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
-              {userName ? `مرحباً، ${userName}` : 'محفظتك الشخصية والعائلية'}
+              {userName ? `مرحباً، ${userName}` : 'محفظتك الشخصية الذكية'}
             </p>
           </div>
         </div>
@@ -59,7 +55,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onAddClick }) => {
 
       <div className="p-3.5 flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-5">
         <div>
-          <p className="px-3 text-[10px] font-bold text-slate-400 dark:text-slate-500 tracking-wider mb-1.5">القوائم الرئيسية</p>
+          <p className="px-3 text-[10px] font-bold text-slate-400 dark:text-slate-500 mb-1.5">القوائم الرئيسية</p>
           <nav className="space-y-0.5">
             {mainNavItems.map((item) => (
               <NavItem key={item.path} item={item} />
@@ -68,7 +64,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onAddClick }) => {
         </div>
 
         <div>
-          <p className="px-3 text-[10px] font-bold text-slate-400 dark:text-slate-500 tracking-wider mb-1.5">الأدوات والسجلات</p>
+          <p className="px-3 text-[10px] font-bold text-slate-400 dark:text-slate-500 mb-1.5">التقارير والأدوات</p>
           <nav className="space-y-0.5">
             {subNavItems.map((item) => (
               <NavItem key={item.path} item={item} isSubItem />
@@ -85,7 +81,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onAddClick }) => {
           className="w-full py-2.5 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl shadow-md shadow-emerald-600/25 flex items-center justify-center gap-2 transition-all font-bold group cursor-pointer"
         >
           <Plus size={18} className="group-hover:rotate-90 transition-transform duration-200" />
-          <span className="text-xs font-black">إضافة عملية جديدة ⚡</span>
+          <span className="text-xs font-black">إضافة عملية جديدة</span>
         </motion.button>
       </div>
     </div>
@@ -98,6 +94,7 @@ const NavItem = ({ item, isSubItem = false }: { item: typeof mainNavItems[0], is
   return (
     <NavLink
       to={item.path}
+      end={item.path === '/'}
       onClick={handleNavClick}
       className={({ isActive }) =>
         cn(

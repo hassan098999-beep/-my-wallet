@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { addMonths, format, subMonths } from 'date-fns';
 import { motion } from 'motion/react';
 import {
@@ -9,9 +9,8 @@ import {
   Activity,
   Zap,
   SlidersHorizontal,
-  ShieldCheck,
 } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppContext } from '../store/AppContext';
 import { cn, getBudgetMonth, hapticFeedback } from '../utils';
 import { parseMonthKey } from '../utils/monthlyAnalytics';
@@ -35,6 +34,7 @@ const SECTION_LINKS = [
 
 const FinancialHealth: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const {
     expenses,
     income,
@@ -59,6 +59,16 @@ const FinancialHealth: React.FC = () => {
   );
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
   const [isExportOpen, setIsExportOpen] = useState(false);
+
+  useEffect(() => {
+    const section = searchParams.get('section');
+    if (section === 'simulator' || window.location.hash.endsWith('#health-simulator')) {
+      const timer = window.setTimeout(() => {
+        document.getElementById('health-simulator')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 150);
+      return () => window.clearTimeout(timer);
+    }
+  }, [searchParams]);
 
   const report = useMemo(
     () =>
@@ -271,14 +281,6 @@ const FinancialHealth: React.FC = () => {
             );
           })}
         </div>
-
-        <Link
-          to="/savings-indicators"
-          className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors whitespace-nowrap shrink-0"
-        >
-          <ShieldCheck size={14} />
-          <span>مؤشرات التوفير التفصيلية</span>
-        </Link>
       </nav>
 
       {/* 1. Hero Score Gauge + KPIs + Quick Estimator */}

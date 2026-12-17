@@ -383,7 +383,7 @@ export function calculateDetailedHealthReport({
         categoryName: foodCat.name,
         actionType: 'simulator',
         actionLabel: 'محاكاة وفر القفة 🛒',
-        actionLink: '/savings-indicators',
+        actionLink: '/financial-health?section=simulator',
         priority: 'medium'
       });
     }

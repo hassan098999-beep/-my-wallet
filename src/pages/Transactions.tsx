@@ -1,9 +1,10 @@
-import React, { useState, useMemo, useRef } from "react";
+import React, { useState, useMemo } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAppContext } from "../store/AppContext";
-import { hapticFeedback } from "../utils";
-import { parseISO, isBefore, isSameDay, format } from "date-fns";
-import { DownloadCloud, Download, Banknote, CreditCard, ArrowDownUp, Trash } from "lucide-react";
+import { cn, hapticFeedback } from "../utils";
+import { parseISO, isBefore, isSameDay } from "date-fns";
+import { DownloadCloud, Download, Banknote, CreditCard, ArrowDownUp, Trash, History, Wallet } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { PaymentMethod } from "../types";
 
@@ -19,12 +20,14 @@ import { TransactionsList } from "../components/transactions/TransactionsList";
 import { EditTransactionModal } from "../components/transactions/EditTransactionModal";
 import { QuickEditAmountModal } from "../components/transactions/QuickEditAmountModal";
 import { DeleteConfirmModal } from "../components/transactions/DeleteConfirmModal";
-import { BackupModal } from "../components/transactions/BackupModal";
 import { ExportReportModal } from "../components/ExportReportModal";
-import { sanitizeSpreadsheetText } from "../utils/reportExport";
+import IncomePage from "./settings/Income";
 
 const Transactions = () => {
   const { width } = useWindowSize();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab: "all" | "income" =
+    searchParams.get("tab") === "income" ? "income" : "all";
   const [displayLimit, setDisplayLimit] = useState(20);
 
   const [isSelectionMode, setIsSelectionMode] = useState(false);
@@ -49,9 +52,7 @@ const Transactions = () => {
     PaymentMethod | "all"
   >("all");
   const [showFilters, setShowFilters] = useState(false);
-  const [showBackupModal, setShowBackupModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const {
     expenses,
@@ -65,8 +66,6 @@ const Transactions = () => {
     deleteIncome,
     addExpense,
     addIncome,
-    exportData,
-    importData,
   } = useAppContext()!;
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<{
@@ -613,72 +612,6 @@ const Transactions = () => {
     }
   };
 
-  const exportToCSV = () => {
-    if (filteredTransactions.length === 0) {
-      toast.error("لا توجد بيانات لتصديرها");
-      return;
-    }
-
-    const headers = [
-      "التاريخ",
-      "النوع",
-      "الفئة",
-      "المصدر/الملاحظة",
-      "المبلغ",
-      "الحساب",
-      "طريقة الدفع",
-    ];
-    const rows = filteredTransactions.map((t) => {
-      const isExpense = t.type === "expense";
-      const category = isExpense
-        ? categories.find((c) => c.id === (t as any).categoryId)?.name
-        : "دخل";
-      const detail = isExpense
-        ? (t as any).note || category
-        : (t as any).source;
-      const account =
-        accounts.find((a) => a.id === t.accountId)?.name || "بدون حساب";
-      const payment = isExpense
-        ? getPaymentLabel((t as any).paymentMethod)
-        : "-";
-
-      return [
-        format(parseISO(t.date), "yyyy-MM-dd"),
-        isExpense ? "مصروف" : "دخل",
-        category,
-        detail,
-        t.amount,
-        account,
-        payment,
-      ];
-    });
-
-    const escapeCsv = (val: unknown) => {
-      const safe = typeof val === "string" ? sanitizeSpreadsheetText(val) : String(val ?? "");
-      return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-    };
-
-    const csvContent = [
-      headers.map(escapeCsv).join(","),
-      ...rows.map((row) => row.map(escapeCsv).join(",")),
-    ].join("\n");
-
-    const blob = new Blob(["\uFEFF" + csvContent], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute(
-      "download",
-      `transactions_${format(new Date(), "yyyy-MM-dd")}.csv`,
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast.success("تم تصدير البيانات بنجاح");
-  };
 
   const handleToggleSelectTransaction = (transaction: any) => {
     const key = `${transaction.type}-${transaction.id}`;
@@ -857,37 +790,19 @@ const Transactions = () => {
     }
   };
 
-  const handleJsonImport = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      hapticFeedback("medium");
-      const reader = new FileReader();
-      reader.onload = async (event) => {
-        const content = event.target?.result as string;
-        try {
-          await importData(content);
-          setShowBackupModal(false);
-        } catch (err) {
-          toast.error("فشل استيراد النسخة الاحتياطية");
-        }
-      };
-      reader.readAsText(file);
-    }
+  const handleSwitchTab = (tab: "all" | "income") => {
+    hapticFeedback("light");
+    setIsSelectionMode(false);
+    setSelectedKeys(new Set());
+    setSearchParams({ tab }, { replace: true });
   };
 
   return (
     <div className="space-y-6 pb-24 relative font-tajawal w-full">
-      <input
-        type="file"
-        ref={fileInputRef}
-        accept=".json"
-        onChange={handleJsonImport}
-        className="hidden"
-      />
       <motion.div className="space-y-3 md:space-y-6">
         <PageHeader
-          title="سجل العمليات"
-          subtitle="تتبع وإدارة جميع مصاريفك ودخلك بدقة وسلاسة في مكان واحد موحد"
+          title="العمليات والدخل"
+          subtitle="تتبع وإدارة جميع مصاريفك ومصادر دخلك في مكان واحد موحد"
           action={
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
@@ -905,8 +820,8 @@ const Transactions = () => {
                 <Download size={16} />
                 <span>تصدير PDF / Excel</span>
               </button>
-              <button
-                onClick={() => setShowBackupModal(true)}
+              <Link
+                to="/settings?tab=data"
                 className="btn-secondary flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-3 rounded-2xl cursor-pointer"
               >
                 <DownloadCloud
@@ -916,13 +831,48 @@ const Transactions = () => {
                 <span className="font-bold text-xs sm:text-sm">
                   النسخ الاحتياطي
                 </span>
-              </button>
+              </Link>
             </motion.div>
           }
         />
 
+        {/* 2-Tab Switcher: All Operations | Income & Salaries */}
+        <div className="flex bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl max-w-md mx-auto border border-slate-200/60 dark:border-slate-700/60 gap-1">
+          <button
+            type="button"
+            onClick={() => handleSwitchTab("all")}
+            className={cn(
+              "flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer",
+              activeTab === "all"
+                ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
+                : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+            )}
+          >
+            <History size={15} />
+            <span>سجل العمليات</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchTab("income")}
+            className={cn(
+              "flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer",
+              activeTab === "income"
+                ? "bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs"
+                : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+            )}
+          >
+            <Wallet size={15} />
+            <span>الدخل والرواتب</span>
+          </button>
+        </div>
+
         {/* September to August Date Correction Banner */}
         <SeptemberToAugustBanner />
+
+        {activeTab === "income" ? (
+          <IncomePage embedded />
+        ) : (
+          <>
 
         {/* Summary Stats & Filters */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 md:gap-8">
@@ -1067,19 +1017,8 @@ const Transactions = () => {
           onBulkDelete={handleBulkDelete}
         />
 
-        {/* Backup & Import/Export Modal */}
-        <BackupModal
-          showBackupModal={showBackupModal}
-          onClose={() => setShowBackupModal(false)}
-          fileInputRef={fileInputRef}
-          exportData={exportData}
-          exportToCSV={exportToCSV}
-          onOpenReportExport={() => {
-            setShowBackupModal(false);
-            setShowExportModal(true);
-          }}
-          handleJsonImport={handleJsonImport}
-        />
+          </>
+        )}
 
         <ExportReportModal
           isOpen={showExportModal}
@@ -1093,7 +1032,7 @@ const Transactions = () => {
 
       {/* Fixed Floating Action Bar for Bulk Selection */}
       <AnimatePresence>
-        {isSelectionMode && selectedKeys.size > 0 && (
+        {activeTab === "all" && isSelectionMode && selectedKeys.size > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 50, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}

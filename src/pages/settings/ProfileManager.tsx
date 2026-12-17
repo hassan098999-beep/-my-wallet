@@ -15,8 +15,7 @@ import {
   CheckCircle2,
   LayoutGrid,
   Zap,
-  CalendarClock,
-  Loader2
+  CalendarClock
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { motion } from 'motion/react';
@@ -38,7 +37,9 @@ const iconMap: Record<string, any> = {
 };
 
 const ProfileManager = () => {
-  const { userName, setUserName, dailyBudget, setDailyBudget, achievements, currency, rollingBudgetEnabled, setRollingBudgetEnabled, user, login, logout, isAuthReady } = useAppContext();
+  const { userName, setUserName, dailyBudget, setDailyBudget, achievements, currency, rollingBudgetEnabled, setRollingBudgetEnabled, expenses, goals } = useAppContext();
+  const unlockedCount = (achievements || []).filter(a => !!a.earnedAt || a.progress >= a.target).length;
+  const totalOperations = (expenses || []).filter(e => !e.isTransfer).length;
   const [name, setName] = useState(userName || '');
   const [budget, setBudget] = useState(dailyBudget?.toString() || '14');
   const [dailyReminderEnabled, setDailyReminderEnabled] = useState(() => {
@@ -80,76 +81,40 @@ const ProfileManager = () => {
       animate={{ opacity: 1, y: 0 }}
       className="space-y-3 md:space-y-4"
     >
-      {/* Account Cloud Sync Banner */}
-      <div className="p-4 rounded-2xl md:rounded-3xl bg-slate-900 text-white border border-slate-800 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
-            <UserCircle className="size-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs md:text-sm font-black text-white">حساب المزامنة السحابية</h3>
-              {!isAuthReady ? (
-                <span className="text-[9px] px-2 py-0.5 rounded-full font-black bg-blue-500/20 text-blue-400 border border-blue-500/30 flex items-center gap-1">
-                  <Loader2 size={10} className="animate-spin" />
-                  جاري التحقق...
-                </span>
-              ) : (
-                <span className={cn(
-                  "text-[9px] px-2 py-0.5 rounded-full font-black",
-                  user ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" : "bg-amber-500/20 text-amber-400 border border-amber-500/30"
-                )}>
-                  {user ? 'نشط ومزامن' : 'غير متصل (حساب محلي)'}
-                </span>
-              )}
-            </div>
-            <p className="text-[10px] text-slate-400 font-bold mt-0.5 dir-ltr text-right">
-              {!isAuthReady ? 'جاري التثبت من حالة تسجيل الدخول...' : user ? user.email : 'سجل الدخول لحفظ بياناتك في السحاب ولعدم فقدانها عند مسح ذاكرة المتصفح'}
-            </p>
-          </div>
-        </div>
-
-        {!isAuthReady ? (
-          <div className="py-2.5 px-4 bg-slate-800 text-slate-400 font-black text-xs rounded-xl flex items-center justify-center gap-2 shrink-0 w-full md:w-auto">
-            <Loader2 size={14} className="animate-spin text-blue-400" />
-            <span>جاري التحقق...</span>
-          </div>
-        ) : user ? (
-          <button
-            type="button"
-            onClick={() => { hapticFeedback('medium'); logout(); }}
-            className="py-2 px-4 bg-slate-800 hover:bg-slate-700 text-rose-400 font-black text-xs rounded-xl transition-all cursor-pointer shrink-0 w-full md:w-auto text-center"
-          >
-            تسجيل الخروج
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => { hapticFeedback('medium'); login(); }}
-            className="py-2.5 px-4 bg-blue-600 hover:bg-blue-500 text-white font-black text-xs rounded-xl shadow-md shadow-blue-500/20 transition-all cursor-pointer shrink-0 w-full md:w-auto text-center"
-          >
-            تسجيل الدخول مع Google ⚡
-          </button>
-        )}
-      </div>
-
       <div className="glass-card p-3 md:p-5 rounded-2xl md:rounded-3xl border border-slate-100 dark:border-slate-800 shadow-sm">
-        <div className="flex items-center gap-3 mb-4 md:mb-6">
-          <motion.div 
-            whileHover={{ rotate: 15 }}
-            className="w-9 h-9 rounded-xl bg-primary-500/10 flex items-center justify-center text-primary-500"
-          >
-            <UserCircle className="size-4" />
-          </motion.div>
-          <div>
-            <h2 className="text-base md:text-lg font-black text-slate-900 dark:text-white tracking-tight">الملف الشخصي</h2>
-            <p className="text-[9px] text-slate-500 font-medium">تخصيص معلوماتك الشخصية</p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 md:mb-6">
+          <div className="flex items-center gap-3">
+            <motion.div 
+              whileHover={{ rotate: 15 }}
+              className="w-9 h-9 rounded-xl bg-primary-500/10 flex items-center justify-center text-primary-500 shrink-0"
+            >
+              <UserCircle className="size-4" />
+            </motion.div>
+            <div>
+              <h2 className="text-base md:text-lg font-black text-slate-900 dark:text-white tracking-tight">الملف الشخصي</h2>
+              <p className="text-[11px] text-slate-500 font-medium">تخصيص معلوماتك وإعداداتك اليومية</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-center">
+              <p className="text-sm font-black text-slate-900 dark:text-white font-mono tabular-nums" dir="ltr">{totalOperations}</p>
+              <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">إجمالي العمليات</p>
+            </div>
+            <div className="px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/40 text-center">
+              <p className="text-sm font-black text-amber-600 dark:text-amber-400 font-mono tabular-nums" dir="ltr">{unlockedCount}</p>
+              <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">إنجاز مكتمل</p>
+            </div>
+            <div className="px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40 text-center">
+              <p className="text-sm font-black text-emerald-600 dark:text-emerald-400 font-mono tabular-nums" dir="ltr">{(goals || []).length}</p>
+              <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">الأهداف</p>
+            </div>
           </div>
         </div>
 
         <div className="space-y-3 md:space-y-4">
           <div className="space-y-1">
-            <label className="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest px-1">
+            <label className="text-[11px] font-black text-slate-500 dark:text-slate-400 px-1">
               الاسم
             </label>
             <input
@@ -162,7 +127,7 @@ const ProfileManager = () => {
           </div>
 
           <div className="space-y-1">
-            <label className="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest px-1">
+            <label className="text-[11px] font-black text-slate-500 dark:text-slate-400 px-1">
               الميزانية اليومية المستهدفة ({currency})
             </label>
             <input

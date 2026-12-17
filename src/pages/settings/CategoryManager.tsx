@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { AnimatePresence } from 'motion/react';
-import { Link } from 'react-router-dom';
 import {
   Layers,
   Plus,
@@ -12,7 +11,6 @@ import {
   LayoutGrid,
   ListTree,
   Wand2,
-  ExternalLink,
   Activity,
 } from 'lucide-react';
 import { useAppContext } from '../../store/AppContext';
@@ -338,13 +336,6 @@ const CategoryManager: React.FC<CategoryManagerProps> = ({ embedded = false }) =
               </p>
             </div>
           </div>
-          <Link
-            to="/categories"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors self-start sm:self-auto"
-          >
-            <span>فتح الصفحة الكاملة</span>
-            <ExternalLink size={13} />
-          </Link>
         </div>
       )}
 

@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
-import { useSearchParams, useLocation } from 'react-router-dom';
+import { Link, useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import { useAppContext } from '../store/AppContext';
 import { cn, hapticFeedback, getBudgetRange, getBudgetMonth, safeStorage } from '../utils';
 import { 
@@ -41,7 +41,6 @@ import { SeptemberToAugustBanner } from '../components/SeptemberToAugustBanner';
 import { SmartMonthAdviceBanner } from '../components/analytics/SmartMonthAdviceBanner';
 import { AnalyticsHighlightCard } from '../components/analytics/AnalyticsHighlightCard';
 import { OverviewSection } from '../components/analytics/OverviewSection';
-import { BudgetSection } from '../components/analytics/BudgetSection';
 import { ChartsSection, ChartSubTab } from '../components/analytics/ChartsSection';
 import { MonthlyComparisonSection } from '../components/analytics/MonthlyComparisonSection';
 import { WeeklySection } from '../components/analytics/WeeklySection';
@@ -49,8 +48,8 @@ import { AISavingsAdvisor } from '../components/analytics/AISavingsAdvisor';
 import { ExportReportModal } from '../components/ExportReportModal';
 
 type PeriodPreset = 'this_month' | 'last_month' | 'last_3_months' | 'this_year' | 'custom';
-type AnalyticsTab = 'overview' | 'charts' | 'compare' | 'ai_savings' | 'budget' | 'weekly';
-const VALID_TABS: AnalyticsTab[] = ['overview', 'charts', 'compare', 'ai_savings', 'budget', 'weekly'];
+type AnalyticsTab = 'overview' | 'charts' | 'compare' | 'ai_savings' | 'weekly';
+const VALID_TABS: AnalyticsTab[] = ['overview', 'charts', 'compare', 'ai_savings', 'weekly'];
 
 // Static animation variants defined outside component to preserve stable object references for memoized children
 const containerVariants: Variants = {
@@ -117,6 +116,7 @@ const Analytics = () => {
   
   const [searchParams] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<AnalyticsTab>(() => {
     const tabParam = new URLSearchParams(window.location.search).get('tab') || 
                      new URLSearchParams(window.location.hash.split('?')[1] || '').get('tab');
@@ -131,11 +131,15 @@ const Analytics = () => {
   // React to search params or location state changes
   useEffect(() => {
     const tabParam = searchParams.get('tab') || (location.state as { tab?: string } | null)?.tab;
+    if (tabParam === 'budget') {
+      navigate('/budget', { replace: true });
+      return;
+    }
     if (tabParam && VALID_TABS.includes(tabParam as AnalyticsTab)) {
       setActiveTab(tabParam as AnalyticsTab);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [searchParams, location.state]);
+  }, [searchParams, location.state, navigate]);
 
   // Listen for month migration events
   useEffect(() => {
@@ -227,11 +231,6 @@ const Analytics = () => {
     });
   }, [expenses, dateRange]);
 
-  // All non-transfer outflows (including saving-category deposits) for 50/30/20 budget breakdown
-  const filteredNonTransferExpenses = useMemo(
-    () => filteredExpensesInRange.filter(e => !e.isTransfer),
-    [filteredExpensesInRange]
-  );
 
   // Actual consumption expenses (excludes transfers and dedicated goal/saving deposits)
   const filteredExpenses = useMemo(
@@ -552,8 +551,7 @@ const Analytics = () => {
             { id: 'charts' as const, label: 'الرسوم والتدفقات', icon: BarChart3 },
             { id: 'compare' as const, label: 'المقارنة الشهرية', icon: GitCompareArrows },
             { id: 'ai_savings' as const, label: 'مستشار التوفير', icon: Sparkles },
-            { id: 'budget' as const, label: 'هيكل الميزانية', icon: Target },
-            { id: 'weekly' as const, label: 'المقارنة الأسبوعية', icon: Calendar }
+            { id: 'weekly' as const, label: 'الأسبوعية', icon: Calendar }
           ].map(tab => {
             const Icon = tab.icon;
             return (
@@ -564,7 +562,7 @@ const Analytics = () => {
                   setActiveTab(tab.id);
                 }}
                 className={cn(
-                  "flex-1 min-w-[125px] sm:min-w-0 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0",
+                  "flex-1 min-w-[120px] sm:min-w-0 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0",
                   activeTab === tab.id 
                     ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-black" 
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400 font-semibold"
@@ -575,6 +573,13 @@ const Analytics = () => {
               </button>
             );
           })}
+          <Link
+            to="/budget"
+            className="hidden md:flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Target size={14} className="shrink-0" />
+            <span>الميزانية</span>
+          </Link>
         </div>
       </motion.div>
 
@@ -678,20 +683,6 @@ const Analytics = () => {
               />
             )}
 
-            {activeTab === 'budget' && (
-              <BudgetSection
-                budget={budget}
-                rangeType={periodPreset === 'this_month' || periodPreset === 'last_month' ? 'monthly' : 'custom'}
-                selectedMonth={selectedMonth}
-                totalMonthlyExpense={totalMonthlyExpense}
-                totalMonthlyIncome={totalMonthlyIncome}
-                currency={currency}
-                categories={categories}
-                categoryData={categoryData}
-                filteredExpenses={filteredNonTransferExpenses}
-                itemVariants={itemVariants}
-              />
-            )}
 
             {activeTab === 'weekly' && (
               <WeeklySection

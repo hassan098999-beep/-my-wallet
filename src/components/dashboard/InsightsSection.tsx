@@ -103,12 +103,6 @@ export const InsightsSection: React.FC<InsightsSectionProps> = ({
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
           <Link
-            to="/savings-indicators"
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-400/60 text-slate-700 dark:text-slate-200 px-3.5 py-2.5 rounded-2xl text-xs font-extrabold transition-colors whitespace-nowrap"
-          >
-            مؤشرات التوفير
-          </Link>
-          <Link
             to="/financial-health"
             className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-2xl text-xs font-extrabold shadow-xs shadow-emerald-600/20 flex items-center justify-center gap-1.5 transition-transform active:scale-95 whitespace-nowrap"
           >

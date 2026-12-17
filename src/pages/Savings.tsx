@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { PiggyBank, Target, Sliders, ChevronDown, ChevronUp, Sparkles, Calculator, TrendingUp } from 'lucide-react';
+import { PiggyBank, Target, Calculator, TrendingUp, SlidersHorizontal, ArrowLeft, Coins } from 'lucide-react';
 import { parseISO } from 'date-fns';
 
 import { useAppContext } from '../store/AppContext';
@@ -12,11 +13,14 @@ import SavingsHeader from '../components/savings/SavingsHeader';
 import GoalsGridView from '../components/savings/GoalsGridView';
 import MonthlySavingsDashboard from '../components/savings/MonthlySavingsDashboard';
 import CashPiggySection from '../components/savings/CashPiggySection';
-import SavingsSimulatorSection from '../components/savings/SavingsSimulatorSection';
 import SmartSavingsCalculator from '../components/savings/SmartSavingsCalculator';
+import RoundUpManager from './settings/RoundUpManager';
 import AddGoalModal from '../components/savings/AddGoalModal';
 import QuickAllocateModal from '../components/savings/QuickAllocateModal';
 import toast from 'react-hot-toast';
+
+type SavingsTab = 'dashboard' | 'goals' | 'piggy' | 'calculator';
+const VALID_SAVINGS_TABS: SavingsTab[] = ['dashboard', 'goals', 'piggy', 'calculator'];
 
 export const SavingsPage = () => {
   const { 
@@ -33,12 +37,19 @@ export const SavingsPage = () => {
     budgets = []
   } = useAppContext();
 
-  // Tab State: 'goals' | 'dashboard' | 'piggy'
-  const [activeTab, setActiveTab] = useState<'goals' | 'dashboard' | 'piggy'>('dashboard');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const activeTab: SavingsTab =
+    rawTab && VALID_SAVINGS_TABS.includes(rawTab as SavingsTab)
+      ? (rawTab as SavingsTab)
+      : 'dashboard';
 
-  // Collapsible Simulator and Calculator state
-  const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
-  const [isCalculatorOpen, setIsCalculatorOpen] = useState(true);
+  const setActiveTab = (tab: SavingsTab) => {
+    setSearchParams({ tab }, { replace: true });
+  };
+
+  // Sub-switch inside piggy tab: cash piggy vs round-up settings/sweep
+  const [piggySubTab, setPiggySubTab] = useState<'cash' | 'roundup'>('cash');
 
   // Modals state
   const [isAddGoalOpen, setIsAddGoalOpen] = useState(false);
@@ -152,143 +163,77 @@ export const SavingsPage = () => {
         onOpenQuickAllocate={() => setIsQuickAllocateOpen(true)}
       />
 
-      {/* Collapsible Smart Savings Simulator Section */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden transition-all">
-        <button
-          onClick={() => {
-            hapticFeedback('light');
-            setIsSimulatorOpen(!isSimulatorOpen);
-          }}
-          className="w-full p-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-all cursor-pointer text-right"
-        >
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-              <Sliders size={16} />
-            </div>
-            <div>
-              <span className="text-xs font-black text-slate-900 dark:text-white block">
-                محاكي الترشيد والتوفير الذكي ⚡
-              </span>
-              <span className="text-[10px] text-slate-400 font-semibold">
-                اكتشف كم يمكنك ادخاره عبر خفض مصاريف القفة أو الترفيه بنسب بسيطة
-              </span>
-            </div>
-          </div>
+      {/* Clean 4-Tab Navigation Switcher */}
+      <div className="w-full overflow-x-auto no-scrollbar">
+        <div className="flex bg-slate-200/70 dark:bg-slate-800/70 p-1 rounded-2xl max-w-2xl mx-auto min-w-max sm:min-w-0 gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              hapticFeedback('light');
+              setActiveTab('dashboard');
+            }}
+            className={cn(
+              'flex-1 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
+              activeTab === 'dashboard'
+                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            )}
+          >
+            <TrendingUp size={15} />
+            <span>نظرة عامة</span>
+          </button>
 
-          <div className="flex items-center gap-1 text-slate-400 text-xs font-bold">
-            <span className="text-[11px] hidden sm:inline">{isSimulatorOpen ? 'إخفاء المحاكي' : 'فتح المحاكي'}</span>
-            {isSimulatorOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </div>
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              hapticFeedback('light');
+              setActiveTab('goals');
+            }}
+            className={cn(
+              'flex-1 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
+              activeTab === 'goals'
+                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            )}
+          >
+            <Target size={15} />
+            <span>الأهداف ({standardGoals.length})</span>
+          </button>
 
-        <AnimatePresence>
-          {isSimulatorOpen && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              className="border-t border-slate-100 dark:border-slate-800 p-4 pt-2 overflow-hidden"
-            >
-              <SavingsSimulatorSection />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+          <button
+            type="button"
+            onClick={() => {
+              hapticFeedback('light');
+              setActiveTab('piggy');
+            }}
+            className={cn(
+              'flex-1 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
+              activeTab === 'piggy'
+                ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            )}
+          >
+            <PiggyBank size={15} />
+            <span>الحصالة والفكة</span>
+          </button>
 
-      {/* Collapsible Smart Savings Calculator Section */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden transition-all">
-        <button
-          onClick={() => {
-            hapticFeedback('light');
-            setIsCalculatorOpen(!isCalculatorOpen);
-          }}
-          className="w-full p-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-all cursor-pointer text-right"
-        >
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-              <Calculator size={16} />
-            </div>
-            <div>
-              <span className="text-xs font-black text-slate-900 dark:text-white block">
-                حاسبة الادخار الذكية للأهداف 🎯
-              </span>
-              <span className="text-[10px] text-slate-400 font-semibold">
-                احسب المبلغ الشهري اللازم اقتطاعه بدقة للوصول لأهدافك في موعدها المحدد
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1 text-slate-400 text-xs font-bold">
-            <span className="text-[11px] hidden sm:inline">{isCalculatorOpen ? 'إخفاء الحاسبة' : 'فتح الحاسبة'}</span>
-            {isCalculatorOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </div>
-        </button>
-
-        <AnimatePresence>
-          {isCalculatorOpen && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              className="border-t border-slate-100 dark:border-slate-800 p-4 pt-2 overflow-hidden"
-            >
-              <SmartSavingsCalculator />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Clean 3-Tab Navigation Switcher */}
-      <div className="flex bg-slate-200/70 dark:bg-slate-800/70 p-1 rounded-2xl max-w-xl mx-auto">
-        <button
-          onClick={() => {
-            hapticFeedback('light');
-            setActiveTab('dashboard');
-          }}
-          className={cn(
-            "flex-1 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer",
-            activeTab === 'dashboard'
-              ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-          )}
-        >
-          <TrendingUp size={15} />
-          <span>لوحة التحليلات 📊</span>
-        </button>
-
-        <button
-          onClick={() => {
-            hapticFeedback('light');
-            setActiveTab('goals');
-          }}
-          className={cn(
-            "flex-1 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer",
-            activeTab === 'goals'
-              ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-          )}
-        >
-          <Target size={15} />
-          <span>الأهداف ({standardGoals.length})</span>
-        </button>
-
-        <button
-          onClick={() => {
-            hapticFeedback('light');
-            setActiveTab('piggy');
-          }}
-          className={cn(
-            "flex-1 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer",
-            activeTab === 'piggy'
-              ? "bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-          )}
-        >
-          <PiggyBank size={15} />
-          <span>الحصالة 🪙</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              hapticFeedback('light');
+              setActiveTab('calculator');
+            }}
+            className={cn(
+              'flex-1 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
+              activeTab === 'calculator'
+                ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            )}
+          >
+            <Calculator size={15} />
+            <span>حاسبة الأهداف</span>
+          </button>
+        </div>
       </div>
 
       {/* Tab Content */}
@@ -350,8 +295,90 @@ export const SavingsPage = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.15 }}
+            className="space-y-4"
           >
-            <CashPiggySection />
+            <div className="flex items-center justify-center">
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70">
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticFeedback('light');
+                    setPiggySubTab('cash');
+                  }}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-black transition-all cursor-pointer',
+                    piggySubTab === 'cash'
+                      ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  )}
+                >
+                  <PiggyBank size={14} />
+                  <span>الحصالة والإيداع</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticFeedback('light');
+                    setPiggySubTab('roundup');
+                  }}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-black transition-all cursor-pointer',
+                    piggySubTab === 'roundup'
+                      ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  )}
+                >
+                  <Coins size={14} />
+                  <span>تفريغ الفكة والإعدادات</span>
+                </button>
+              </div>
+            </div>
+
+            {piggySubTab === 'cash' ? (
+              <CashPiggySection />
+            ) : (
+              <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 md:p-6 border border-slate-200/70 dark:border-slate-800 shadow-xs">
+                <RoundUpManager />
+              </div>
+            )}
+          </motion.div>
+        )}
+
+        {activeTab === 'calculator' && (
+          <motion.div
+            key="calculator"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.15 }}
+            className="space-y-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-800/50">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                  <SlidersHorizontal size={16} />
+                </div>
+                <div>
+                  <p className="text-xs font-black text-slate-900 dark:text-white">
+                    تريد محاكاة خفض مصاريفك حسب الفئات الفعلية؟
+                  </p>
+                  <p className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    جرّب محاكي ترشيد المصاريف المتقدم المبني على إنفاقك الحقيقي داخل صفحة الصحة المالية.
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/financial-health?section=simulator"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black whitespace-nowrap transition-colors shrink-0"
+              >
+                <span>محاكي ترشيد المصاريف المتقدم</span>
+                <ArrowLeft size={14} />
+              </Link>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 md:p-6 border border-slate-200/70 dark:border-slate-800 shadow-xs">
+              <SmartSavingsCalculator />
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

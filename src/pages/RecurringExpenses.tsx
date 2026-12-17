@@ -1,9 +1,10 @@
 import React, { useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { parseISO, format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { motion } from 'motion/react';
-import { Plus, X, Receipt, BarChart3, Calendar, Coins } from 'lucide-react';
+import { Plus, X, Receipt, BarChart3, Calendar, Coins, HandCoins } from 'lucide-react';
 
 import { useAppContext } from '../store/AppContext';
 import { cn, formatCurrency, hapticFeedback } from '../utils';
@@ -17,6 +18,10 @@ import RecurringExpenseForm from '../components/recurring/RecurringExpenseForm';
 import RecurringExpensesList from '../components/recurring/RecurringExpensesList';
 import GamaeyaForm from '../components/recurring/GamaeyaForm';
 import GamaeyaTracker from '../components/recurring/GamaeyaTracker';
+import DebtsSection from '../components/recurring/DebtsSection';
+
+type ObligationsTab = 'recurring' | 'debts' | 'gamaeya';
+const VALID_OBLIGATIONS_TABS: ObligationsTab[] = ['recurring', 'debts', 'gamaeya'];
 
 const RecurringExpenses = () => {
   const { 
@@ -34,8 +39,19 @@ const RecurringExpenses = () => {
     receiveGamaeyaPayout
   } = useAppContext();
   
-  const [activeTab, setActiveTab] = useState<'recurring' | 'gamaeya'>('recurring');
-  
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const activeTab: ObligationsTab =
+    rawTab && VALID_OBLIGATIONS_TABS.includes(rawTab as ObligationsTab)
+      ? (rawTab as ObligationsTab)
+      : 'recurring';
+
+  const setActiveTab = (tab: ObligationsTab) => {
+    setSearchParams({ tab }, { replace: true });
+  };
+
+  const [isAddingDebt, setIsAddingDebt] = useState(false);
+
   // Gamaeya specific forms states
   const [isAddingGamaeya, setIsAddingGamaeya] = useState(false);
   const [gamaeyaName, setGamaeyaName] = useState('جمعية دخر الشهرية');
@@ -286,8 +302,20 @@ const RecurringExpenses = () => {
       className="space-y-6 pb-24 w-full font-tajawal"
     >
       <PageHeader
-        title={activeTab === 'recurring' ? "المصاريف المتكررة" : "الجمعيات الادخارية"}
-        subtitle={activeTab === 'recurring' ? "أتمتة مصاريفك الدورية لتوفير الوقت والجهد وتجنب التناسي المزعج" : "تنظيم مجموعات مساهمات الادخار الدورية والقبض الشهرية تلقائياً وبكل شفافية"}
+        title={
+          activeTab === 'recurring'
+            ? 'الالتزامات والفواتير المتكررة'
+            : activeTab === 'debts'
+            ? 'الديون والقروض'
+            : 'الجمعيات الادخارية'
+        }
+        subtitle={
+          activeTab === 'recurring'
+            ? 'تنظيم فواتيرك ومصاريفك الدورية لتتبعها بانتظام وتجنب نسيانها'
+            : activeTab === 'debts'
+            ? 'تنظيم مستحقاتك والتزاماتك الشخصية مع الآخرين'
+            : 'متابعة مساهمات الجمعيات الشهرية ومواعيد القبض بوضوح'
+        }
         action={
           activeTab === 'recurring' ? (
             <motion.button
@@ -308,7 +336,22 @@ const RecurringExpenses = () => {
               )}
             >
               {isAdding ? <X size={14} /> : <Plus size={14} />}
-              <span>{isAdding ? 'إلغاء' : 'إضافة مصروف متكرر'}</span>
+              <span>{isAdding ? 'إلغاء' : 'إضافة فاتورة متكررة'}</span>
+            </motion.button>
+          ) : activeTab === 'debts' ? (
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={() => setIsAddingDebt(!isAddingDebt)}
+              className={cn(
+                "flex items-center gap-1.5 px-4 py-2.5 rounded-button font-black text-xs transition-all shadow-md cursor-pointer select-none",
+                isAddingDebt
+                  ? "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+                  : "bg-primary-600 hover:bg-primary-700 text-white shadow-primary-500/20"
+              )}
+            >
+              {isAddingDebt ? <X size={14} /> : <Plus size={14} />}
+              <span>{isAddingDebt ? 'إلغاء' : 'إضافة دين جديد'}</span>
             </motion.button>
           ) : (
             <motion.button
@@ -334,30 +377,46 @@ const RecurringExpenses = () => {
       {/* Tab Switcher */}
       <motion.div 
         variants={itemVariants}
-        className="flex bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl max-w-lg mx-auto relative z-10 shadow-sm border border-slate-200/50 dark:border-slate-700/50"
+        className="flex bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl max-w-2xl mx-auto relative z-10 shadow-sm border border-slate-200/50 dark:border-slate-700/50 gap-1"
       >
         <button
+          type="button"
           onClick={() => { hapticFeedback('light'); setActiveTab('recurring'); }}
           className={cn(
-            "flex-1 py-3 text-xs md:text-sm font-semibold rounded-xl transition-all cursor-pointer select-none text-center",
+            "flex-1 py-2.5 px-2 text-xs md:text-sm font-semibold rounded-xl transition-all cursor-pointer select-none text-center flex items-center justify-center gap-1.5",
             activeTab === 'recurring'
               ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm font-black"
               : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
           )}
         >
-          المصاريف المتكررة والاشتراكات
+          <Receipt size={14} className="shrink-0" />
+          <span>الفواتير المتكررة</span>
         </button>
         <button
-          onClick={() => { hapticFeedback('light'); setActiveTab('gamaeya'); }}
+          type="button"
+          onClick={() => { hapticFeedback('light'); setActiveTab('debts'); }}
           className={cn(
-            "flex-1 py-3 text-xs md:text-sm font-semibold rounded-xl transition-all cursor-pointer select-none text-center flex items-center justify-center gap-2",
-            activeTab === 'gamaeya'
-              ? "bg-primary-600 text-white shadow-md font-black"
+            "flex-1 py-2.5 px-2 text-xs md:text-sm font-semibold rounded-xl transition-all cursor-pointer select-none text-center flex items-center justify-center gap-1.5",
+            activeTab === 'debts'
+              ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm font-black"
               : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
           )}
         >
-          <Coins size={14} className={activeTab === 'gamaeya' ? "animate-bounce" : ""} />
-          الجمعيات التكافلية (الجمعية)
+          <HandCoins size={14} className="shrink-0" />
+          <span>الديون والقروض</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { hapticFeedback('light'); setActiveTab('gamaeya'); }}
+          className={cn(
+            "flex-1 py-2.5 px-2 text-xs md:text-sm font-semibold rounded-xl transition-all cursor-pointer select-none text-center flex items-center justify-center gap-1.5",
+            activeTab === 'gamaeya'
+              ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm font-black"
+              : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+          )}
+        >
+          <Coins size={14} className="shrink-0" />
+          <span>الجمعيات</span>
         </button>
       </motion.div>
 
@@ -470,6 +529,10 @@ const RecurringExpenses = () => {
             onApplyPreset={handleApplyPreset}
           />
         </>
+      )}
+
+      {activeTab === 'debts' && (
+        <DebtsSection isAdding={isAddingDebt} setIsAdding={setIsAddingDebt} />
       )}
 
       {activeTab === 'gamaeya' && (

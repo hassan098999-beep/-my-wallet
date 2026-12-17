@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Settings2, PiggyBank, RefreshCcw, LogOut, LogIn, UserCircle, Moon, Sun, Wallet, SlidersHorizontal, Loader2, HandCoins, BarChart3, History, ShieldCheck, ChartPie, Layers, HeartPulse } from 'lucide-react';
+import { Settings2, RefreshCcw, LogOut, LogIn, UserCircle, Moon, Sun, SlidersHorizontal, Loader2, BarChart3, History, HeartPulse, Sparkles } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
 import { OfflineSyncIndicator } from './OfflineSyncIndicator';
@@ -8,17 +8,12 @@ import { cn } from '../utils';
 import { useAppContext } from '../store/AppContext';
 
 const dropdownItems = [
-  { path: '/financial-health', name: 'مؤشر الصحة المالية الذكي', icon: HeartPulse },
-  { path: '/savings-indicators', name: 'مؤشرات وفرص التوفير 🛡️', icon: ShieldCheck },
-  { path: '/recurring', name: 'الالتزامات والفواتير الدورية 🔄', icon: RefreshCcw },
-  { path: '/budget', name: 'الميزانية ووتيرة الصرف 📊', icon: ChartPie },
-  { path: '/savings', name: 'الادخار والأهداف 🎯', icon: PiggyBank },
-  { path: '/analytics', name: 'التحليلات والإحصائيات 📈', icon: BarChart3 },
-  { path: '/transactions', name: 'سجل العمليات 📜', icon: History },
-  { path: '/debts', name: 'الديون والقروض 🤝', icon: HandCoins },
-  { path: '/income', name: 'إدارة الدخل 💰', icon: Wallet },
-  { path: '/categories', name: 'إدارة الفئات والتصنيفات 🏷️', icon: Layers },
-  { path: '/settings', name: 'الإعدادات والتحكم ⚙️', icon: SlidersHorizontal },
+  { path: '/transactions', name: 'العمليات والدخل', icon: History },
+  { path: '/recurring', name: 'الالتزامات والديون', icon: RefreshCcw },
+  { path: '/analytics', name: 'التحليلات', icon: BarChart3 },
+  { path: '/financial-health', name: 'الصحة المالية', icon: HeartPulse },
+  { path: '/assistant', name: 'المساعد الذكي', icon: Sparkles },
+  { path: '/settings', name: 'الإعدادات', icon: SlidersHorizontal },
 ];
 
 const Header = () => {
@@ -30,19 +25,19 @@ const Header = () => {
   const getPageName = () => {
     switch (location.pathname) {
       case '/': return 'الرئيسية';
-      case '/debts': return 'الديون والقروض الشخصية';
-      case '/transactions': return 'العمليات';
-      case '/analytics': return 'الإحصائيات';
-      case '/budget': return 'الميزانيات';
-      case '/recurring': return 'المصاريف المتكررة';
-      case '/savings': return 'الادخار والأهداف';
-      case '/financial-health': return 'مؤشر الصحة المالية الذكي';
-      case '/savings-indicators': return 'مؤشرات وفرص التوفير';
-      case '/income': return 'الدخل';
+      case '/transactions':
+      case '/income': return 'العمليات والدخل';
+      case '/analytics': return 'التحليلات';
+      case '/budget': return 'الميزانية';
+      case '/recurring':
+      case '/debts': return 'الالتزامات والديون';
+      case '/savings': return 'الادخار والحصالة';
+      case '/financial-health':
+      case '/savings-indicators': return 'الصحة المالية';
       case '/monthly-report':
       case '/family': return 'التقرير الشهري';
-      case '/profile': return 'الملف الشخصي والإنجازات';
-      case '/categories': return 'إدارة الفئات';
+      case '/profile':
+      case '/categories':
       case '/settings': return 'الإعدادات';
       case '/assistant': return 'المساعد الذكي';
       default: return 'مصاريفي';

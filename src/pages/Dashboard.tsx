@@ -1,15 +1,12 @@
 import React, { useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
-import toast from 'react-hot-toast';
+import { Link, useNavigate } from 'react-router-dom';
 import { format, differenceInDays } from 'date-fns';
 import { ar } from 'date-fns/locale';
-import { Variants } from 'motion/react';
 import { Eye, EyeOff, Plus, TrendingUp } from 'lucide-react';
 
 import { useAppContext } from '../store/AppContext';
 import { Expense } from '../types';
 import {
-  formatCurrency,
   hapticFeedback,
   getBudgetRange,
   getBudgetMonth,
@@ -31,7 +28,6 @@ import { BudgetAlerts } from '../components/BudgetAlerts';
 import { SeptemberToAugustBanner } from '../components/SeptemberToAugustBanner';
 import ExportReportModal from '../components/ExportReportModal';
 import { UpcomingCommitmentsBanner } from '../components/dashboard/UpcomingCommitmentsBanner';
-import { DashboardTabSwitcher, DashboardTab } from '../components/dashboard/DashboardTabSwitcher';
 import {
   DashboardOverviewHero,
   DailySpendStatus,
@@ -42,13 +38,11 @@ import {
   DashboardActivityGrid,
   MarketBasketSnapshot,
 } from '../components/dashboard/DashboardActivityGrid';
-import { VaultsSection } from '../components/dashboard/VaultsSection';
-import { InsightsSection } from '../components/dashboard/InsightsSection';
-import { MarketBasketCard } from '../components/dashboard/MarketBasketCard';
 
 const HIDE_BALANCES_KEY = 'masarifi_hide_balances';
 
 const Dashboard: React.FC = () => {
+  const navigate = useNavigate();
   const {
     expenses,
     categories,
@@ -57,7 +51,6 @@ const Dashboard: React.FC = () => {
     debts = [],
     gamaeyaList = [],
     currency,
-    addExpense,
     setIsAddModalOpen,
     budgets,
     income = [],
@@ -67,17 +60,7 @@ const Dashboard: React.FC = () => {
     dailyBudget,
     rollingBudgetEnabled,
     setEditingExpense,
-    addGoal,
-    updateGoal,
   } = useAppContext();
-
-  const [activeDashboardTab, setActiveDashboardTab] = useState<DashboardTab>(() => {
-    const saved = safeStorage.getItem('dashboard_active_tab');
-    if (saved === 'vaults' || saved === 'insights' || saved === 'daily') {
-      return saved;
-    }
-    return 'daily';
-  });
 
   const [hideBalances, setHideBalances] = useState<boolean>(() => {
     return safeStorage.getItem(HIDE_BALANCES_KEY) === 'true';
@@ -85,31 +68,6 @@ const Dashboard: React.FC = () => {
 
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
-
-  // Physical Piggy Bank & Fakka Sweep states (used in Vaults tab)
-  const [fakkaPrecision, setFakkaPrecision] = useState<'decimals' | 'nearest5' | 'nearest10'>('decimals');
-  const [selectedSweepAccounts, setSelectedSweepAccounts] = useState<Record<string, boolean>>({
-    cash: true,
-    bank: false,
-  });
-  const [sweepSuccessMessage, setSweepSuccessMessage] = useState<{
-    amount: number;
-    accountName: string;
-    date: string;
-  } | null>(null);
-  const [isSweeping, setIsSweeping] = useState(false);
-  const [isManualDepositOpen, setIsManualDepositOpen] = useState(false);
-  const [depositAmount, setDepositAmount] = useState('');
-  const [depositSource, setDepositSource] = useState<'account' | 'external'>('account');
-  const [selectedDepositAccountId, setSelectedDepositAccountId] = useState('cash');
-  const [depositNote, setDepositNote] = useState('');
-  const [showResetConfirm, setShowResetConfirm] = useState(false);
-
-  // Insights tab interactive states
-  const [heroTab, setHeroTab] = useState<'wallet' | 'anatomy' | 'savings'>('wallet');
-  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
-  const [showChallengeHelp, setShowChallengeHelp] = useState(false);
-  const [activeInsightIdx, setActiveInsightIdx] = useState(0);
 
   const toggleHideBalances = () => {
     hapticFeedback('light');
@@ -120,10 +78,14 @@ const Dashboard: React.FC = () => {
     });
   };
 
-  const openVaultsTab = () => {
+  const handleOpenAccounts = () => {
     hapticFeedback('light');
-    setActiveDashboardTab('vaults');
-    safeStorage.setItem('dashboard_active_tab', 'vaults');
+    navigate('/settings?tab=accounts');
+  };
+
+  const handleOpenPiggyBank = () => {
+    hapticFeedback('light');
+    navigate('/savings?tab=piggy');
   };
 
   const handleOpenAddExpense = () => {
@@ -153,7 +115,7 @@ const Dashboard: React.FC = () => {
     [budgets, currentMonth]
   );
 
-  const { insights, rollingBudget } = useBehavioralEngine();
+  const { rollingBudget } = useBehavioralEngine();
   const {
     todaySpent,
     globalBudgetNum,
@@ -363,7 +325,7 @@ const Dashboard: React.FC = () => {
     return { categoryName: basketCat.name, spent, limit };
   }, [categories, currentBudget, categoryBreakdown.items]);
 
-  // Physical piggy bank goal & history
+  // Physical piggy bank goal reference for the indicator card
   const physicalGoal = useMemo(
     () =>
       (goals || []).find(
@@ -374,259 +336,6 @@ const Dashboard: React.FC = () => {
       ),
     [goals]
   );
-
-  const piggyBankHistory = useMemo(() => {
-    if (!physicalGoal) return [];
-    return (expenses || []).filter((e) => e.goalId === physicalGoal.id).slice(0, 5);
-  }, [expenses, physicalGoal]);
-
-  const calculateFakka = (
-    balance: number,
-    mode: 'decimals' | 'nearest5' | 'nearest10'
-  ): number => {
-    if (balance <= 0) return 0;
-    if (mode === 'decimals') return Number((balance - Math.floor(balance)).toFixed(3));
-    if (mode === 'nearest5') return Number((balance % 5).toFixed(3));
-    return Number((balance % 10).toFixed(3));
-  };
-
-  const handleCreatePhysicalGoal = async () => {
-    hapticFeedback('success');
-    try {
-      await addGoal({
-        name: 'حصالة الواقع الفعلية',
-        targetAmount: 500,
-        currentAmount: 0,
-        deadline: new Date(new Date().getFullYear(), 11, 31).toISOString(),
-        isPhysicalPiggyBank: true,
-      });
-      toast.success('تم إنشاء حصالة الواقع الفعلية بنجاح');
-    } catch {
-      toast.error('حدث خطأ أثناء إنشاء الحصالة');
-    }
-  };
-
-  const ensurePhysicalGoal = async () => {
-    if (physicalGoal) return physicalGoal;
-    hapticFeedback('light');
-    const confirmed = window.confirm(
-      'لم يتم العثور على حصالة مخصصة. هل تريد إنشاء "حصالة الواقع الفعلية" تلقائياً لحفظ هذه المبالغ؟'
-    );
-    if (!confirmed) return null;
-    const newGoal = {
-      id: crypto.randomUUID(),
-      name: 'حصالة الواقع الفعلية',
-      targetAmount: 500,
-      currentAmount: 0,
-      deadline: new Date(new Date().getFullYear(), 11, 31).toISOString(),
-      createdAt: new Date().toISOString(),
-      isPhysicalPiggyBank: true,
-    };
-    try {
-      await addGoal(newGoal);
-      return newGoal;
-    } catch {
-      toast.error('حدث خطأ أثناء إنشاء الحصالة');
-      return null;
-    }
-  };
-
-  const handleManualDeposit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!physicalGoal) return;
-    const amount = parseFloat(depositAmount);
-    if (isNaN(amount) || amount <= 0) {
-      toast.error('الرجاء إدخال مبلغ صحيح للإيداع');
-      return;
-    }
-    const selectedAcc =
-      depositSource === 'account'
-        ? accounts.find((a) => a.id === selectedDepositAccountId)
-        : null;
-    if (depositSource === 'account' && selectedAcc && selectedAcc.balance < amount) {
-      toast.error('رصيد الحساب غير كافٍ للإيداع');
-      return;
-    }
-
-    hapticFeedback('success');
-    setIsSweeping(true);
-    try {
-      await addExpense({
-        amount,
-        categoryId:
-          categories.find((c) => c.type === 'saving')?.id || categories[0]?.id || 'saving',
-        accountId: depositSource === 'account' ? selectedDepositAccountId : undefined,
-        goalId: physicalGoal.id,
-        date: new Date().toISOString().split('T')[0],
-        note:
-          depositNote.trim() ||
-          (depositSource === 'account'
-            ? `إيداع يدوي من حساب ${selectedAcc?.name}`
-            : 'إيداع يدوي خارجي في الحصالة'),
-        paymentMethod:
-          depositSource === 'account'
-            ? selectedDepositAccountId === 'cash'
-              ? 'cash'
-              : 'card'
-            : 'cash',
-      });
-      toast.success(
-        `تم تسجيل إيداع بقيمة ${formatCurrency(amount, currency)} في الحصالة بنجاح`
-      );
-      setDepositAmount('');
-      setDepositNote('');
-      setIsManualDepositOpen(false);
-    } catch {
-      toast.error('فشل إيداع المبلغ في الحصالة');
-    } finally {
-      setIsSweeping(false);
-    }
-  };
-
-  const handleResetPiggyBank = async () => {
-    if (!physicalGoal) return;
-    hapticFeedback('warning');
-    try {
-      await updateGoal(physicalGoal.id, { currentAmount: 0 });
-      toast.success('تم تصفير رصيد الحصالة بنجاح');
-      setShowResetConfirm(false);
-    } catch {
-      toast.error('فشل تصفير الحصالة');
-    }
-  };
-
-  const handleSweepAccount = async (accountId: string, amount: number) => {
-    if (amount <= 0) return;
-    const activePhysicalGoal = await ensurePhysicalGoal();
-    if (!activePhysicalGoal) return;
-
-    setIsSweeping(true);
-    hapticFeedback('success');
-    const accountName = accounts.find((a) => a.id === accountId)?.name || 'الحساب المالي';
-    const savingCategory =
-      categories.find((c) => c.type === 'saving') ||
-      categories.find((c) => c.name.includes('ادخار')) ||
-      categories[0];
-
-    try {
-      await addExpense({
-        amount,
-        categoryId: savingCategory.id,
-        accountId,
-        goalId: activePhysicalGoal.id,
-        date: new Date().toISOString().split('T')[0],
-        note: `تفريغ الفكة اليومية للحصالة (${accountName})`,
-        paymentMethod: accountId === 'bank' ? 'card' : 'cash',
-        isTransfer: true,
-      });
-      setSweepSuccessMessage({
-        amount,
-        accountName,
-        date: new Date().toLocaleTimeString('ar-TN', { hour: '2-digit', minute: '2-digit' }),
-      });
-      toast.success(`تم تحويل فكة بقيمة ${formatCurrency(amount, currency)} بنجاح`);
-    } catch (err) {
-      console.error(err);
-      toast.error('فشلت عملية تحويل الفكة');
-    } finally {
-      setIsSweeping(false);
-    }
-  };
-
-  const handleSweepSelected = async () => {
-    const accountsToSweep = accounts.filter(
-      (acc) => selectedSweepAccounts[acc.id] && calculateFakka(acc.balance, fakkaPrecision) > 0
-    );
-    if (accountsToSweep.length === 0) {
-      toast.error('لا توجد فكة متبقية في الحسابات المحددة');
-      return;
-    }
-    const activePhysicalGoal = await ensurePhysicalGoal();
-    if (!activePhysicalGoal) return;
-
-    setIsSweeping(true);
-    hapticFeedback('success');
-    const savingCategory =
-      categories.find((c) => c.type === 'saving') ||
-      categories.find((c) => c.name.includes('ادخار')) ||
-      categories[0];
-
-    let totalSwept = 0;
-    try {
-      for (const acc of accountsToSweep) {
-        const amount = calculateFakka(acc.balance, fakkaPrecision);
-        await addExpense({
-          amount,
-          categoryId: savingCategory.id,
-          accountId: acc.id,
-          goalId: activePhysicalGoal.id,
-          date: new Date().toISOString().split('T')[0],
-          note: `تفريغ الفكة اليومية للحصالة (${acc.name})`,
-          paymentMethod: acc.id === 'bank' ? 'card' : 'cash',
-          isTransfer: true,
-        });
-        totalSwept += amount;
-      }
-      setSweepSuccessMessage({
-        amount: totalSwept,
-        accountName: accountsToSweep.map((a) => a.name).join(' و '),
-        date: new Date().toLocaleTimeString('ar-TN', { hour: '2-digit', minute: '2-digit' }),
-      });
-      toast.success(`تم تحويل إجمالي فكة ${formatCurrency(totalSwept, currency)} بنجاح`);
-    } catch (err) {
-      console.error(err);
-      toast.error('فشلت عملية التحويل المتعددة');
-    } finally {
-      setIsSweeping(false);
-    }
-  };
-
-  // Legacy props required by InsightsSection
-  const activeAccount = useMemo(
-    () => (selectedAccountId ? accounts.find((a) => a.id === selectedAccountId) : accounts[0]),
-    [accounts, selectedAccountId]
-  );
-  const remainingDailyBudget = useMemo(
-    () => Math.max(0, rollingBudget - todaySpent),
-    [rollingBudget, todaySpent]
-  );
-  const budgetStatus = useMemo<'red' | 'orange' | 'green'>(() => {
-    if (rollingBudget <= 0) return todaySpent > 0 ? 'red' : 'green';
-    const ratio = todaySpent / rollingBudget;
-    if (ratio > 1) return 'red';
-    if (ratio > 0.8) return 'orange';
-    return 'green';
-  }, [todaySpent, rollingBudget]);
-
-  const currentChallenge = useMemo(() => {
-    if (todaySpent === 0) {
-      return {
-        title: 'بداية يوم بلا مصاريف',
-        desc: 'لم تسجّل أي مصروف اليوم حتى الآن. حافظ على هذا الإيقاع قدر الإمكان.',
-      };
-    }
-    if (todaySpent < effectiveDailyLimit * 0.4) {
-      return {
-        title: 'انضباط يومي ممتاز',
-        desc: 'استهلاكك اليوم أقل من 40% من الحد المسموح. أداء رائع في ضبط ميزانيتك.',
-      };
-    }
-    if (todaySpent <= effectiveDailyLimit) {
-      return {
-        title: 'ضمن نطاق الأمان',
-        desc: 'أنت ملتزم بالحد اليومي المسموح به. واصل متابعة عملياتك بوعي.',
-      };
-    }
-    return {
-      title: 'توازن الغد',
-      desc: 'تجاوزت الحد اليومي. يُنصح بتخفيف مصروف الغد للحفاظ على توازن الشهر.',
-    };
-  }, [todaySpent, effectiveDailyLimit]);
-
-  const itemVariants: Variants = {
-    hidden: { y: 14, opacity: 0 },
-    visible: { y: 0, opacity: 1, transition: { duration: 0.28, ease: 'easeOut' } },
-  };
 
   const todayFormatted = useMemo(
     () => format(new Date(), 'EEEE، d MMMM', { locale: ar }),
@@ -660,7 +369,7 @@ const Dashboard: React.FC = () => {
             </button>
 
             <Link
-              to="/income"
+              to="/transactions?tab=income"
               className="hidden sm:inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400/60 text-slate-700 dark:text-slate-200 text-xs font-extrabold transition-colors"
             >
               <TrendingUp size={15} className="text-emerald-600 dark:text-emerald-400" />
@@ -683,63 +392,49 @@ const Dashboard: React.FC = () => {
       <BudgetAlerts />
       <UpcomingCommitmentsBanner />
 
-      {/* Section Switcher */}
-      <div className="flex items-center justify-start">
-        <DashboardTabSwitcher
-          activeDashboardTab={activeDashboardTab}
-          setActiveDashboardTab={(tab) => {
-            setActiveDashboardTab(tab);
-            if (tab !== 'daily') setSelectedCategoryId(null);
-          }}
-          itemVariants={itemVariants}
+      {/* Main Daily Overview */}
+      <div className="space-y-5">
+        <DashboardOverviewHero
+          totalNetWorth={totalNetWorth}
+          totalGoals={totalGoals}
+          totalMonthlyIncome={totalMonthlyIncome}
+          totalMonthlyExpense={totalMonthlyExpense}
+          accounts={accounts}
+          currency={currency}
+          hideBalances={hideBalances}
+          effectiveDailyLimit={effectiveDailyLimit}
+          todaySpent={todaySpent}
+          effectiveRemainingToday={effectiveRemainingToday}
+          effectiveOverToday={effectiveOverToday}
+          dailySpendStatus={dailySpendStatus}
+          dailyLimitSourceLabel={dailyLimitSourceLabel}
+          dailyAverage={dailyAverage}
+          remainingDays={remainingDays}
+          daysInMonth={daysInMonth}
+          hasMonthlyBudget={globalBudgetNum > 0}
+          onOpenVaults={handleOpenAccounts}
         />
-      </div>
 
-      {/* Main Default Overview */}
-      {activeDashboardTab === 'daily' && (
-        <div className="space-y-5">
-          <DashboardOverviewHero
-            totalNetWorth={totalNetWorth}
-            totalGoals={totalGoals}
-            totalMonthlyIncome={totalMonthlyIncome}
-            totalMonthlyExpense={totalMonthlyExpense}
-            accounts={accounts}
-            currency={currency}
-            hideBalances={hideBalances}
-            effectiveDailyLimit={effectiveDailyLimit}
-            todaySpent={todaySpent}
-            effectiveRemainingToday={effectiveRemainingToday}
-            effectiveOverToday={effectiveOverToday}
-            dailySpendStatus={dailySpendStatus}
-            dailyLimitSourceLabel={dailyLimitSourceLabel}
-            dailyAverage={dailyAverage}
-            remainingDays={remainingDays}
-            daysInMonth={daysInMonth}
-            hasMonthlyBudget={globalBudgetNum > 0}
-            onOpenVaults={openVaultsTab}
-          />
-
-          <DashboardIndicatorsStrip
-            globalBudgetNum={globalBudgetNum}
-            overallPeriod={overallPeriod}
-            totalSpent={totalSpent}
-            remainingBudget={remainingBudget}
-            overallPercentage={overallPercentage}
-            activeBudgetAlertsCount={categoryAlerts.length}
-            exceededBudgetAlertsCount={exceededBudgetAlertsCount}
-            healthReport={healthReport}
-            goals={goals}
-            totalGoals={totalGoals}
-            physicalGoal={physicalGoal}
-            currency={currency}
-            hideBalances={hideBalances}
-            onAddExpense={handleOpenAddExpense}
-            onOpenVaults={openVaultsTab}
-            onOpenExport={() => {
-              hapticFeedback('light');
-              setIsExportOpen(true);
-            }}
-          />
+        <DashboardIndicatorsStrip
+          globalBudgetNum={globalBudgetNum}
+          overallPeriod={overallPeriod}
+          totalSpent={totalSpent}
+          remainingBudget={remainingBudget}
+          overallPercentage={overallPercentage}
+          activeBudgetAlertsCount={categoryAlerts.length}
+          exceededBudgetAlertsCount={exceededBudgetAlertsCount}
+          healthReport={healthReport}
+          goals={goals}
+          totalGoals={totalGoals}
+          physicalGoal={physicalGoal}
+          currency={currency}
+          hideBalances={hideBalances}
+          onOpenVaults={handleOpenPiggyBank}
+          onOpenExport={() => {
+            hapticFeedback('light');
+            setIsExportOpen(true);
+          }}
+        />
 
           <DashboardCategoryChart
             items={categoryBreakdown.items}
@@ -769,91 +464,7 @@ const Dashboard: React.FC = () => {
             onEditExpense={handleEditExpense}
             onAddExpense={handleOpenAddExpense}
           />
-        </div>
-      )}
-
-      {/* Vaults & Physical Piggy Bank */}
-      {activeDashboardTab === 'vaults' && (
-        <VaultsSection
-          accounts={accounts}
-          physicalGoal={physicalGoal}
-          totalNetWorth={totalNetWorth}
-          currency={currency}
-          fakkaPrecision={fakkaPrecision}
-          setFakkaPrecision={setFakkaPrecision}
-          selectedSweepAccounts={selectedSweepAccounts}
-          setSelectedSweepAccounts={setSelectedSweepAccounts}
-          sweepSuccessMessage={sweepSuccessMessage}
-          setSweepSuccessMessage={setSweepSuccessMessage}
-          isSweeping={isSweeping}
-          isManualDepositOpen={isManualDepositOpen}
-          setIsManualDepositOpen={setIsManualDepositOpen}
-          depositAmount={depositAmount}
-          setDepositAmount={setDepositAmount}
-          depositSource={depositSource}
-          setDepositSource={setDepositSource}
-          selectedDepositAccountId={selectedDepositAccountId}
-          setSelectedDepositAccountId={setSelectedDepositAccountId}
-          depositNote={depositNote}
-          setDepositNote={setDepositNote}
-          showResetConfirm={showResetConfirm}
-          setShowResetConfirm={setShowResetConfirm}
-          piggyBankHistory={piggyBankHistory}
-          handleManualDeposit={handleManualDeposit}
-          handleResetPiggyBank={handleResetPiggyBank}
-          calculateFakka={calculateFakka}
-          handleCreatePhysicalGoal={handleCreatePhysicalGoal}
-          handleSweepAccount={handleSweepAccount}
-          handleSweepSelected={handleSweepSelected}
-          itemVariants={itemVariants}
-        />
-      )}
-
-      {/* Detailed Weekly Analysis & Market Basket */}
-      {activeDashboardTab === 'insights' && (
-        <div className="space-y-6">
-          <InsightsSection
-            expenses={expenses}
-            categories={categories}
-            currency={currency}
-            heroTab={heroTab}
-            setHeroTab={setHeroTab}
-            totalNetWorth={totalNetWorth}
-            totalMonthlyIncome={totalMonthlyIncome}
-            totalMonthlyExpense={totalMonthlyExpense}
-            accounts={accounts}
-            selectedAccountId={selectedAccountId}
-            setSelectedAccountId={setSelectedAccountId}
-            activeAccount={activeAccount}
-            typeSpent={categoryBreakdown.byType}
-            goals={goals}
-            setIsAddModalOpen={setIsAddModalOpen}
-            setEditingExpense={setEditingExpense}
-            budgetStatus={budgetStatus}
-            todaySpending={todaySpent}
-            rollingBudget={rollingBudget}
-            rollingBudgetEnabled={rollingBudgetEnabled}
-            dailyBudget={dailyBudget}
-            remainingDailyBudget={remainingDailyBudget}
-            showChallengeHelp={showChallengeHelp}
-            setShowChallengeHelp={setShowChallengeHelp}
-            currentChallenge={currentChallenge}
-            insights={insights}
-            activeInsightIdx={activeInsightIdx}
-            setActiveInsightIdx={setActiveInsightIdx}
-            itemVariants={itemVariants}
-          />
-
-          <MarketBasketCard
-            categories={categories}
-            expenses={expenses}
-            budgets={budgets}
-            currency={currency}
-            firstDayOfMonth={effectiveFirstDay}
-            itemVariants={itemVariants}
-          />
-        </div>
-      )}
+      </div>
 
       {/* Export Report Modal */}
       <ExportReportModal

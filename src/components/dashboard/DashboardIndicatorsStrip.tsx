@@ -5,9 +5,9 @@ import {
   Target,
   Activity,
   ChevronLeft,
-  Plus,
   TrendingUp,
-  BarChart3,
+  History,
+  RefreshCcw,
   Download,
   PiggyBank,
   AlertTriangle,
@@ -30,7 +30,7 @@ interface DashboardIndicatorsStripProps {
   physicalGoal?: Goal;
   currency: string;
   hideBalances: boolean;
-  onAddExpense: () => void;
+  onAddExpense?: () => void;
   onOpenVaults: () => void;
   onOpenExport: () => void;
 }
@@ -51,7 +51,6 @@ export const DashboardIndicatorsStrip: React.FC<DashboardIndicatorsStripProps> =
   physicalGoal,
   currency,
   hideBalances,
-  onAddExpense,
   onOpenVaults,
   onOpenExport,
 }) => {
@@ -402,46 +401,29 @@ export const DashboardIndicatorsStrip: React.FC<DashboardIndicatorsStripProps> =
       </div>
 
       {/* Slim Quick Actions Dock */}
-      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
-        <button
-          type="button"
-          onClick={onAddExpense}
-          className="flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs shadow-emerald-600/20 transition-all active:scale-[0.98] cursor-pointer"
-        >
-          <Plus size={15} strokeWidth={2.5} />
-          <span>مصروف</span>
-        </button>
-
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <Link
-          to="/income"
+          to="/transactions?tab=income"
           className="flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400/60 text-slate-700 dark:text-slate-200 text-xs font-extrabold transition-colors"
         >
           <TrendingUp size={15} className="text-emerald-600 dark:text-emerald-400" />
-          <span>دخل</span>
+          <span>تسجيل دخل</span>
         </Link>
 
         <Link
-          to="/budget"
+          to="/transactions"
           className="flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400/60 text-slate-700 dark:text-slate-200 text-xs font-extrabold transition-colors"
         >
-          <PieChart size={15} className="text-sky-600 dark:text-sky-400" />
-          <span>الميزانية</span>
+          <History size={15} className="text-indigo-600 dark:text-indigo-400" />
+          <span>العمليات</span>
         </Link>
 
         <Link
-          to="/savings"
+          to="/recurring"
           className="flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400/60 text-slate-700 dark:text-slate-200 text-xs font-extrabold transition-colors"
         >
-          <Target size={15} className="text-amber-600 dark:text-amber-400" />
-          <span>الأهداف</span>
-        </Link>
-
-        <Link
-          to="/analytics"
-          className="flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400/60 text-slate-700 dark:text-slate-200 text-xs font-extrabold transition-colors"
-        >
-          <BarChart3 size={15} className="text-indigo-600 dark:text-indigo-400" />
-          <span>التحليلات</span>
+          <RefreshCcw size={15} className="text-amber-600 dark:text-amber-400" />
+          <span>الالتزامات</span>
         </Link>
 
         <button

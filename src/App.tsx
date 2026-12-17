@@ -12,19 +12,14 @@ import Dashboard from './pages/Dashboard';
 import Transactions from './pages/Transactions';
 import Analytics from './pages/Analytics';
 import Settings from './pages/Settings';
-import Profile from './pages/Profile';
 import Assistant from './pages/Assistant';
 import ShareAdd from './pages/ShareAdd';
 
 import BudgetPage from './pages/Budget';
-import DebtsPage from './pages/Debts';
-import IncomePage from './pages/settings/Income';
 import RecurringExpenses from './pages/RecurringExpenses';
 import SavingsPage from './pages/Savings';
-import SavingsIndicatorsPage from './pages/SavingsIndicators';
 import FinancialHealthPage from './pages/FinancialHealth';
 import MonthlyReport from './pages/MonthlyReport';
-import CategoriesPage from './pages/Categories';
 
 function AppContent() {
   const { isLocked } = useAppContext();
@@ -46,15 +41,15 @@ function AppContent() {
               <Route path="analytics" element={<Analytics />} />
               <Route path="budget" element={<BudgetPage />} />
               <Route path="recurring" element={<RecurringExpenses />} />
-              <Route path="debts" element={<DebtsPage />} />
-              <Route path="income" element={<IncomePage />} />
+              <Route path="debts" element={<Navigate to="/recurring?tab=debts" replace />} />
+              <Route path="income" element={<Navigate to="/transactions?tab=income" replace />} />
               <Route path="savings" element={<SavingsPage />} />
-              <Route path="savings-indicators" element={<SavingsIndicatorsPage />} />
+              <Route path="savings-indicators" element={<Navigate to="/financial-health" replace />} />
               <Route path="financial-health" element={<FinancialHealthPage />} />
               <Route path="monthly-report" element={<MonthlyReport />} />
               <Route path="family" element={<Navigate to="/monthly-report" replace />} />
-              <Route path="categories" element={<CategoriesPage />} />
-              <Route path="profile" element={<Profile />} />
+              <Route path="categories" element={<Navigate to="/settings?tab=categories" replace />} />
+              <Route path="profile" element={<Navigate to="/settings?tab=profile" replace />} />
               <Route path="settings" element={<Settings />} />
               <Route path="assistant" element={<Assistant />} />
               <Route path="share-add" element={<ShareAdd />} />

@@ -27,7 +27,7 @@ const QUICK_SOURCES = [
 
 const SPEED_AMOUNTS = [50, 100, 250, 500];
 
-const IncomePage = () => {
+const IncomePage = ({ embedded = false }: { embedded?: boolean }) => {
   const { income = [], addIncome, deleteIncome, currency = 'TND', accounts = [], goals = [] } = useAppContext();
   
   // Form State
@@ -216,58 +216,67 @@ const IncomePage = () => {
     visible: { opacity: 1, y: 0, transition: { duration: 0.3 } }
   };
 
+  const addToggleButton = (
+    <button
+      type="button"
+      onClick={() => {
+        hapticFeedback('medium');
+        setActiveFormStep(!activeFormStep);
+      }}
+      className={cn(
+        "btn-primary flex items-center justify-center gap-2 px-5 py-3 rounded-2xl font-black text-xs transition-all shadow-md cursor-pointer",
+        activeFormStep ? "bg-rose-500 hover:bg-rose-600 shadow-rose-500/10 text-white" : "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/15 text-white"
+      )}
+    >
+      {activeFormStep ? (
+        <>
+          <span>إغلاق النموذج</span>
+          <ArrowUpRight size={16} className="rotate-45" />
+        </>
+      ) : (
+        <>
+          <Plus size={16} />
+          <span>إضافة دخل جديد</span>
+        </>
+      )}
+    </button>
+  );
+
   return (
-    <div className="space-y-6 p-4 pb-32 text-right font-tajawal">
-      <PageHeader 
-        title="إدارة وتوجيه الدخل" 
-        subtitle="سجل روافد الدخل ووزع الأرباح لحماية حسابات عائلتك وتأمين الصناديق"
-        action={
-          <button
-            onClick={() => {
-              hapticFeedback('medium');
-              setActiveFormStep(!activeFormStep);
-            }}
-            className={cn(
-              "btn-primary flex items-center gap-2 px-5 py-3 rounded-2xl font-black text-xs transition-all shadow-md",
-              activeFormStep ? "bg-rose-500 hover:bg-rose-600 shadow-rose-500/10" : "bg-emerald-500 hover:bg-emerald-600 shadow-emerald-500/10"
-            )}
-          >
-            {activeFormStep ? (
-              <>
-                <span>إغلاق النموذج</span>
-                <ArrowUpRight size={16} className="rotate-45" />
-              </>
-            ) : (
-              <>
-                <Plus size={16} />
-                <span>إضافة تدفق جديد</span>
-              </>
-            )}
-          </button>
-        }
-      />
+    <div className={cn("space-y-6 text-right font-tajawal", !embedded && "p-4 pb-32")}>
+      {!embedded && (
+        <PageHeader 
+          title="إدارة وتوجيه الدخل" 
+          subtitle="سجل مصادر دخلك ووزّع المداخيل بين حساباتك وأهدافك الادخارية"
+          action={addToggleButton}
+        />
+      )}
 
       {/* QUICK PERIOD SELECTION BAR */}
-      <div className="flex bg-slate-100 dark:bg-slate-900/60 p-1 rounded-2xl w-full sm:max-w-md mr-auto gap-1 border border-slate-250">
-        {(['this-month', 'last-month', 'all'] as const).map((period) => (
-          <button
-            key={period}
-            onClick={() => {
-              hapticFeedback('light');
-              setSelectedPeriod(period);
-            }}
-            className={cn(
-              "flex-1 py-2.5 text-center text-xs font-black rounded-xl transition-all",
-              selectedPeriod === period 
-                ? "bg-white dark:bg-slate-800 text-slate-850 dark:text-white shadow-sm ring-1 ring-slate-100/10" 
-                : "text-slate-400 hover:text-slate-650"
-            )}
-          >
-            {period === 'this-month' && 'هذا الشهر'}
-            {period === 'last-month' && 'الشهر الماضي'}
-            {period === 'all' && 'جميع الأوقات'}
-          </button>
-        ))}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {embedded && addToggleButton}
+        <div className="flex bg-slate-100 dark:bg-slate-900/60 p-1 rounded-2xl w-full sm:max-w-md sm:mr-auto gap-1 border border-slate-200 dark:border-slate-800">
+          {(['this-month', 'last-month', 'all'] as const).map((period) => (
+            <button
+              type="button"
+              key={period}
+              onClick={() => {
+                hapticFeedback('light');
+                setSelectedPeriod(period);
+              }}
+              className={cn(
+                "flex-1 py-2.5 text-center text-xs font-black rounded-xl transition-all cursor-pointer",
+                selectedPeriod === period 
+                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm ring-1 ring-slate-200/50 dark:ring-slate-700/50" 
+                  : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+              )}
+            >
+              {period === 'this-month' && 'هذا الشهر'}
+              {period === 'last-month' && 'الشهر الماضي'}
+              {period === 'all' && 'جميع الأوقات'}
+            </button>
+          ))}
+        </div>
       </div>
 
       <motion.div 
@@ -375,8 +384,8 @@ const IncomePage = () => {
                   <Sparkles size={16} className="animate-spin" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-slate-800 dark:text-white">نموذج تسجيل نفقات الدخل السريع</h3>
-                  <p className="text-[9px] text-slate-450 font-bold">تعبئة الدخل وربطه فوراً بأرصدة الحسابات وموازنات الأهداف المالية للطفل والعائلة</p>
+                  <h3 className="text-sm font-black text-slate-800 dark:text-white">نموذج تسجيل الدخل السريع</h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">تسجيل الدخل وربطه مباشرة بحساباتك وأهدافك الادخارية</p>
                 </div>
               </div>
 
@@ -698,7 +707,7 @@ const IncomePage = () => {
                           />
                         </div>
                         <div className="flex justify-between text-[8px] font-black text-slate-400">
-                          <span>{src.percentage.toFixed(0)}% من قنوات الدفن</span>
+                          <span>{src.percentage.toFixed(0)}% من إجمالي الدخل</span>
                           <span>مساهمة قوية</span>
                         </div>
                       </div>
