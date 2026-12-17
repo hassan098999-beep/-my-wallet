@@ -110,13 +110,46 @@ interface AppContextType {
   updateAIInsights: (insights: any) => void;
   exportData: (format?: 'json' | 'csv') => void;
   importData: (jsonString: string) => void;
-  resetData: () => void;
+  resetData: (options?: { silent?: boolean }) => void;
   migrateAugustDataToSeptember: (force?: boolean) => void;
   migrateSeptemberDataToAugust: (force?: boolean) => void;
   applyTunisianFamilyTemplate: () => Promise<void>;
 }
 
 const CATEGORIES_STORAGE_KEY = 'masarifi_categories_v1';
+const DATA_RESET_FLAG_KEY = 'masarifi_data_reset_v1';
+const STORAGE_KEYS = {
+  expenses: 'masarifi_expenses_v1',
+  income: 'masarifi_income_v1',
+  accounts: 'masarifi_accounts_v1',
+  budgets: 'masarifi_budgets_v1',
+  goals: 'masarifi_goals_v1',
+  debts: 'masarifi_debts_v1',
+  gamaeyas: 'masarifi_gamaeyas_v1',
+  recurring: 'masarifi_recurring_v1',
+  currency: 'masarifi_currency_v1',
+} as const;
+
+const PRESERVED_STORAGE_KEYS = new Set<string>([
+  'masarifi_onboarding_completed',
+  'masarifi_theme',
+  'masarifi_user_email',
+  'masarifi_user_name',
+  'masarifi_offline_mode',
+  'masarifi_app_pin',
+  'gemini_api_key',
+]);
+
+function loadStoredArray<T>(key: string, fallback: () => T[]): T[] {
+  try {
+    const raw = safeStorage.getItem(key);
+    if (raw === null) return fallback();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : fallback();
+  } catch {
+    return fallback();
+  }
+}
 
 function sortCategoriesByOrder(list: Category[]): Category[] {
   return [...list].sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER));
@@ -155,6 +188,25 @@ const DEFAULT_GOALS: Goal[] = [
   { id: 'goal-1', name: 'حصالة الواقع والمدخرات 🪙', targetAmount: 1000, currentAmount: 320, deadline: '2026-12-31', isPhysicalPiggyBank: true, color: '#10b981', icon: 'Coins' }
 ];
 
+function createDefaultAccounts(zeroed = false): Account[] {
+  return DEFAULT_ACCOUNTS.map(acc => ({
+    ...acc,
+    balance: zeroed ? 0 : acc.balance,
+  }));
+}
+
+function createDefaultGoals(): Goal[] {
+  return DEFAULT_GOALS.map(goal => ({ ...goal }));
+}
+
+function createDefaultCategories(): Category[] {
+  return DEFAULT_CATEGORIES.map((cat, idx) => ({
+    ...cat,
+    subcategories: [...(cat.subcategories || [])],
+    order: typeof cat.order === 'number' ? cat.order : idx,
+  }));
+}
+
 const DEFAULT_ROUND_UP: AutoRoundUpSetting = {
   enabled: false,
   targetGoalId: 'goal-1',
@@ -178,24 +230,37 @@ function advanceRecurringDate(interval: RecurringInterval, currentDate: string):
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [income, setIncome] = useState<Income[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>(() => loadStoredArray<Expense>(STORAGE_KEYS.expenses, () => []));
+  const [income, setIncome] = useState<Income[]>(() => loadStoredArray<Income>(STORAGE_KEYS.income, () => []));
   const [categories, setCategories] = useState<Category[]>(loadInitialCategories);
+  const [accounts, setAccounts] = useState<Account[]>(() =>
+    loadStoredArray<Account>(STORAGE_KEYS.accounts, () =>
+      createDefaultAccounts(safeStorage.getItem(DATA_RESET_FLAG_KEY) === 'true')
+    )
+  );
+  const [budgets, setBudgets] = useState<Budget[]>(() => loadStoredArray<Budget>(STORAGE_KEYS.budgets, () => []));
+  const [goals, setGoals] = useState<Goal[]>(() =>
+    loadStoredArray<Goal>(STORAGE_KEYS.goals, () =>
+      safeStorage.getItem(DATA_RESET_FLAG_KEY) === 'true' ? [] : createDefaultGoals()
+    )
+  );
+  const [debts, setDebts] = useState<Debt[]>(() => loadStoredArray<Debt>(STORAGE_KEYS.debts, () => []));
+  const [gamaeyaList, setGamaeyaList] = useState<Gamaeya[]>(() => loadStoredArray<Gamaeya>(STORAGE_KEYS.gamaeyas, () => []));
+  const [recurringExpenses, setRecurringExpenses] = useState<RecurringExpense[]>(() =>
+    loadStoredArray<RecurringExpense>(STORAGE_KEYS.recurring, () => [])
+  );
+  const [currency, setCurrency] = useState(() => safeStorage.getItem(STORAGE_KEYS.currency) || 'TND');
 
-  useEffect(() => {
-    try {
-      safeStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories));
-    } catch {
-      // Ignore storage quota issues
-    }
-  }, [categories]);
-  const [accounts, setAccounts] = useState<Account[]>(DEFAULT_ACCOUNTS);
-  const [budgets, setBudgets] = useState<Budget[]>([]);
-  const [goals, setGoals] = useState<Goal[]>(DEFAULT_GOALS);
-  const [debts, setDebts] = useState<Debt[]>([]);
-  const [gamaeyaList, setGamaeyaList] = useState<Gamaeya[]>([]);
-  const [recurringExpenses, setRecurringExpenses] = useState<RecurringExpense[]>([]);
-  const [currency, setCurrency] = useState('TND');
+  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.expenses, JSON.stringify(expenses)); }, [expenses]);
+  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.income, JSON.stringify(income)); }, [income]);
+  useEffect(() => { safeStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories)); }, [categories]);
+  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.accounts, JSON.stringify(accounts)); }, [accounts]);
+  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.budgets, JSON.stringify(budgets)); }, [budgets]);
+  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.goals, JSON.stringify(goals)); }, [goals]);
+  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.debts, JSON.stringify(debts)); }, [debts]);
+  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.gamaeyas, JSON.stringify(gamaeyaList)); }, [gamaeyaList]);
+  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.recurring, JSON.stringify(recurringExpenses)); }, [recurringExpenses]);
+  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.currency, currency); }, [currency]);
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(() => {
     return safeStorage.getItem('masarifi_onboarding_completed') === 'true';
   });
@@ -865,23 +930,80 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const resetData = () => {
+  const resetData = useCallback((options?: { silent?: boolean }) => {
+    const zeroedAccounts = createDefaultAccounts(true);
+    const freshCategories = createDefaultCategories();
+    const freshRoundUp: AutoRoundUpSetting = { enabled: false, targetGoalId: '', multiplier: 1 };
+
+    // Remove all app-owned financial/cache/alert keys while preserving account session & UI preferences
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || PRESERVED_STORAGE_KEYS.has(key)) continue;
+        if (
+          key.startsWith('masarifi_') ||
+          key.startsWith('challenge_progress_') ||
+          key === 'dashboard_active_tab'
+        ) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach(key => safeStorage.removeItem(key));
+    } catch {
+      // Ignore storage enumeration issues
+    }
+
+    try {
+      const sessionKeys: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        if (key && key.startsWith('masarifi_')) {
+          sessionKeys.push(key);
+        }
+      }
+      sessionKeys.forEach(key => sessionStorage.removeItem(key));
+    } catch {
+      // Ignore sessionStorage issues
+    }
+
+    // Persist the zeroed/empty baseline synchronously so even an immediate reload stays reset
+    safeStorage.setItem(DATA_RESET_FLAG_KEY, 'true');
+    safeStorage.setItem(STORAGE_KEYS.expenses, '[]');
+    safeStorage.setItem(STORAGE_KEYS.income, '[]');
+    safeStorage.setItem(STORAGE_KEYS.budgets, '[]');
+    safeStorage.setItem(STORAGE_KEYS.debts, '[]');
+    safeStorage.setItem(STORAGE_KEYS.gamaeyas, '[]');
+    safeStorage.setItem(STORAGE_KEYS.recurring, '[]');
+    safeStorage.setItem(STORAGE_KEYS.goals, '[]');
+    safeStorage.setItem(STORAGE_KEYS.accounts, JSON.stringify(zeroedAccounts));
+    safeStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(freshCategories));
+    safeStorage.setItem(STORAGE_KEYS.currency, 'TND');
+
     setExpenses([]);
     setIncome([]);
     setBudgets([]);
     setDebts([]);
     setGamaeyaList([]);
     setRecurringExpenses([]);
-    setAccounts(DEFAULT_ACCOUNTS);
-    setCategories(DEFAULT_CATEGORIES);
-    setGoals(DEFAULT_GOALS);
+    setAccounts(zeroedAccounts);
+    setCategories(freshCategories);
+    setGoals([]);
+    setCurrency('TND');
+    setDailyBudgetState(35);
+    setRollingBudgetEnabledState(true);
+    setAutoRoundUpSetting(freshRoundUp);
+    setActiveChallenge(undefined);
     setNotifications([]);
     setAiInsights(null);
-    updateActiveChallenge(undefined);
-    updateAutoRoundUpSetting(DEFAULT_ROUND_UP);
-    safeStorage.removeItem(CATEGORIES_STORAGE_KEY);
-    toast.success('تم تصفير البيانات المحلية بنجاح');
-  };
+    setIsAddModalOpen(false);
+    setEditingExpense(null);
+    setInitialGoalId(null);
+
+    if (!options?.silent) {
+      toast.success('تم تصفير جميع البيانات والأرصدة بنجاح');
+    }
+  }, []);
 
   const contextValue = useMemo(() => ({
     expenses,
@@ -976,7 +1098,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     activeChallenge, updateActiveChallenge, offlineMode, toggleOfflineMode,
     isPinSet, isLocked, setAppPin, verifyAppPin, user, isAuthReady,
     isAddModalOpen, editingExpense, initialGoalId, dailyBudget, setDailyBudget,
-    rollingBudgetEnabled, setRollingBudgetEnabled, firstDayOfMonth, notifications, aiInsights
+    rollingBudgetEnabled, setRollingBudgetEnabled, firstDayOfMonth, notifications, aiInsights, resetData
   ]);
 
   return (

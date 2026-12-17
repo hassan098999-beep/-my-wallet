@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { useAppContext } from '../../store/AppContext';
 import { DownloadCloud, UploadCloud, Smartphone, Trash, TriangleAlert, X, Save, Clock, Cloud, Database, WifiOff, FileText, FileSpreadsheet, Loader2, CalendarSync, Sparkles } from 'lucide-react';
 import { ExportReportModal } from '../../components/ExportReportModal';
 import { cn, hapticFeedback, removeUndefinedFields } from '../../utils';
 import { motion, AnimatePresence } from 'motion/react';
-import { getBackupsFromDB, saveBackupToDB, deleteBackupFromDB } from '../../utils/indexedDB';
-import { collection, doc, setDoc as fsSetDoc, deleteDoc, getDocs } from 'firebase/firestore';
+import { getBackupsFromDB, saveBackupToDB, deleteBackupFromDB, clearBackupsFromDB } from '../../utils/indexedDB';
+import { collection, doc, setDoc as fsSetDoc, deleteDoc, getDocs, writeBatch } from 'firebase/firestore';
 import { db, auth } from '../../firebase';
 import { deleteUser } from 'firebase/auth';
 
@@ -31,6 +32,9 @@ const DataManager = () => {
   
   const [deferredPrompt, setDeferredPrompt] = useState<any>(window.deferredPrompt || null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const [clearBackupsOnReset, setClearBackupsOnReset] = useState(false);
+  const [clearCloudOnReset, setClearCloudOnReset] = useState(true);
   const [backups, setBackups] = useState<BackupRecord[]>([]);
   const [isCreatingBackup, setIsCreatingBackup] = useState(false);
   const [backupToRestore, setBackupToRestore] = useState<BackupRecord | null>(null);
@@ -215,10 +219,77 @@ const DataManager = () => {
     alert(status);
   };
 
-  const handleReset = () => {
+  const deleteCloudSubcollections = async (uid: string, subcollections: string[]): Promise<boolean> => {
+    let allSucceeded = true;
+    for (const colName of subcollections) {
+      try {
+        const snap = await getDocs(collection(db, 'users', uid, colName));
+        if (snap.empty) continue;
+        // Commit deletions in chunks of 400 to stay safely within Firestore batch limits
+        for (let i = 0; i < snap.docs.length; i += 400) {
+          const batch = writeBatch(db);
+          snap.docs.slice(i, i + 400).forEach((docSnap) => {
+            batch.delete(doc(db, 'users', uid, colName, docSnap.id));
+          });
+          await batch.commit();
+        }
+      } catch (err) {
+        console.error(`Failed to clear cloud subcollection ${colName}:`, err);
+        allSucceeded = false;
+      }
+    }
+    return allSucceeded;
+  };
+
+  const handleReset = async () => {
+    if (isResetting) return;
+    setIsResetting(true);
     hapticFeedback('error');
-    resetData();
-    setShowResetConfirm(false);
+
+    try {
+      const shouldClearCloud = Boolean(cloudUid && !offlineMode && clearCloudOnReset);
+      let cloudFullyCleared = true;
+
+      if (shouldClearCloud && cloudUid) {
+        const cols = [
+          'expenses', 'income', 'categories', 'accounts',
+          'goals', 'recurringExpenses', 'budgets', 'achievements', 'gamaeyas',
+        ];
+        if (clearBackupsOnReset) {
+          cols.push('backups');
+        }
+        cloudFullyCleared = await deleteCloudSubcollections(cloudUid, cols);
+      }
+
+      if (clearBackupsOnReset) {
+        try {
+          await clearBackupsFromDB();
+        } catch (err) {
+          console.error('Failed to clear local backups:', err);
+        }
+      }
+
+      resetData({ silent: true });
+      await loadBackups();
+
+      if (shouldClearCloud) {
+        if (cloudFullyCleared) {
+          toast.success('تم تصفير جميع البيانات المحلية والسحابية والأرصدة بنجاح');
+        } else {
+          toast.success('تم تصفير البيانات المحلية، وتعذر مسح بعض السجلات السحابية');
+        }
+      } else {
+        toast.success('تم تصفير جميع البيانات والأرصدة بنجاح');
+      }
+
+      setShowResetConfirm(false);
+      setClearBackupsOnReset(false);
+    } catch (err) {
+      console.error('Failed to reset data:', err);
+      toast.error('حدث خطأ أثناء تصفير البيانات، يرجى المحاولة مرة أخرى');
+    } finally {
+      setIsResetting(false);
+    }
   };
 
   const handleDeleteAccountPermanently = async () => {
@@ -240,25 +311,24 @@ const DataManager = () => {
       if (uid) {
         const subcollections = [
           'expenses', 'income', 'categories', 'accounts',
-          'goals', 'recurringExpenses', 'budgets', 'achievements', 'backups'
+          'goals', 'recurringExpenses', 'budgets', 'achievements', 'gamaeyas', 'backups'
         ];
 
         // 1. Delete all subcollection documents
-        for (const colName of subcollections) {
-          const snap = await getDocs(collection(db, 'users', uid, colName));
-          if (snap.docs.length > 0) {
-            for (const docSnap of snap.docs) {
-              await deleteDoc(doc(db, 'users', uid, colName, docSnap.id));
-            }
-          }
-        }
+        await deleteCloudSubcollections(uid, subcollections);
 
         // 2. Delete the main user doc
         await deleteDoc(doc(db, 'users', uid));
-      } else {
-        resetData();
-        logout();
       }
+
+      try {
+        await clearBackupsFromDB();
+      } catch (err) {
+        console.error('Failed to clear local backups during account deletion:', err);
+      }
+      resetData({ silent: true });
+      setBackups([]);
+      logout();
 
       // 3. Delete the Auth user
       const currentUser = auth.currentUser;
@@ -604,14 +674,18 @@ const DataManager = () => {
         </div>
 
         <div className="mt-8 pt-8 border-t border-rose-100 dark:border-rose-900/30 space-y-3">
-          <h3 className="text-[10px] md:text-xs font-black text-rose-600 dark:text-rose-400 uppercase tracking-widest mb-4">منطقة الخطر</h3>
+          <h3 className="text-xs font-black text-rose-600 dark:text-rose-400 mb-4">منطقة الخطر</h3>
           <button 
             type="button"
-            onClick={() => setShowResetConfirm(true)}
-            className="w-full flex items-center justify-center gap-2 md:gap-3 px-4 py-4 md:px-6 md:py-6 rounded-xl md:rounded-2xl font-black transition-all border border-rose-200 dark:border-rose-909/30 bg-rose-50 dark:bg-rose-909/20 text-rose-600 dark:text-rose-400 text-sm md:text-base uppercase tracking-widest shadow-sm hover:bg-rose-100 dark:hover:bg-rose-909/40 cursor-pointer"
+            onClick={() => {
+              setClearBackupsOnReset(false);
+              setClearCloudOnReset(true);
+              setShowResetConfirm(true);
+            }}
+            className="w-full flex items-center justify-center gap-2 md:gap-3 px-4 py-4 md:px-6 md:py-5 rounded-xl md:rounded-2xl font-black transition-all border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-sm md:text-base shadow-sm hover:bg-rose-100 dark:hover:bg-rose-900/40 cursor-pointer"
           >
             <Trash className="size-5 md:size-6" />
-            تصفير جميع البيانات (محلياً)
+            تصفير جميع البيانات
           </button>
 
           {user && (
@@ -621,7 +695,7 @@ const DataManager = () => {
                 hapticFeedback('error');
                 setShowDeleteAccountConfirm(true);
               }}
-              className="w-full flex items-center justify-center gap-2 md:gap-3 px-4 py-4 md:px-6 md:py-6 rounded-xl md:rounded-2xl font-black transition-all bg-rose-600 hover:bg-rose-700 text-white text-sm md:text-base uppercase tracking-widest shadow-lg shadow-rose-600/20 cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 md:gap-3 px-4 py-4 md:px-6 md:py-5 rounded-xl md:rounded-2xl font-black transition-all bg-rose-600 hover:bg-rose-700 text-white text-sm md:text-base shadow-lg shadow-rose-600/20 cursor-pointer"
             >
               <Trash className="size-5 md:size-6" />
               حذف الحساب والبيانات السحابية نهائياً
@@ -630,41 +704,96 @@ const DataManager = () => {
         </div>
       </div>
 
+      {typeof document !== 'undefined' && createPortal(
       <AnimatePresence>
         {showResetConfirm && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div
+            key="reset-confirm-modal"
+            onClick={() => { if (!isResetting) setShowResetConfirm(false); }}
+            className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in font-tajawal"
+            dir="rtl"
+          >
             <motion.div 
-              initial={{ scale: 0.9, opacity: 0 }}
+              initial={{ scale: 0.92, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-white dark:bg-slate-900 w-full max-w-md rounded-3xl p-6 md:p-8 shadow-md border border-slate-100 dark:border-slate-800"
+              exit={{ scale: 0.92, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white dark:bg-slate-900 w-full max-w-md rounded-3xl p-6 md:p-8 shadow-2xl border border-slate-100 dark:border-slate-800 text-right"
             >
-              <div className="flex justify-between items-center mb-6">
+              <div className="flex justify-between items-center mb-5">
                 <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-900/30 flex items-center justify-center text-rose-600 dark:text-rose-400">
                   <TriangleAlert size={24} />
                 </div>
-                <button onClick={() => setShowResetConfirm(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors">
+                <button
+                  type="button"
+                  disabled={isResetting}
+                  onClick={() => setShowResetConfirm(false)}
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+                >
                   <X size={24} />
                 </button>
               </div>
               
-              <h3 className="text-xl font-black text-slate-900 dark:text-white mb-2">هل أنت متأكد؟</h3>
-              <p className="text-sm text-slate-500 dark:text-slate-400 font-bold mb-8 leading-relaxed">
-                سيتم حذف جميع المصاريف، الدخل، الميزانيات، والحسابات بشكل نهائي. لا يمكن التراجع عن هذا الإجراء.
+              <h3 className="text-xl font-black text-slate-900 dark:text-white mb-2">تأكيد تصفير البيانات</h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400 font-bold mb-5 leading-relaxed">
+                سيتم حذف جميع المصاريف، الدخل، الميزانيات، الأهداف، الديون، والجمعيات، وتصفير أرصدة الحسابات إلى <span dir="ltr" className="font-mono tabular-nums font-black text-slate-800 dark:text-slate-200">0.000</span> وإعادة الفئات للافتراضية. لا يمكن التراجع عن هذا الإجراء.
               </p>
+
+              <div className="space-y-2.5 mb-6">
+                {cloudUid && !offlineMode && (
+                  <label className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={clearCloudOnReset}
+                      disabled={isResetting}
+                      onChange={(e) => setClearCloudOnReset(e.target.checked)}
+                      className="size-4 rounded accent-rose-600 cursor-pointer"
+                    />
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      حذف البيانات السحابية المتزامنة أيضاً
+                    </span>
+                  </label>
+                )}
+
+                {backups.length > 0 && (
+                  <label className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={clearBackupsOnReset}
+                      disabled={isResetting}
+                      onChange={(e) => setClearBackupsOnReset(e.target.checked)}
+                      className="size-4 rounded accent-rose-600 cursor-pointer"
+                    />
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      حذف النسخ الاحتياطية المحفوظة ({backups.length}) أيضاً
+                    </span>
+                  </label>
+                )}
+              </div>
               
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <button 
+                  type="button"
+                  disabled={isResetting}
                   onClick={() => setShowResetConfirm(false)}
-                  className="py-4 rounded-2xl font-black text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all text-sm uppercase tracking-widest"
+                  className="py-3.5 rounded-2xl font-black text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all text-sm cursor-pointer disabled:opacity-50"
                 >
                   إلغاء
                 </button>
                 <button 
+                  type="button"
+                  disabled={isResetting}
                   onClick={handleReset}
-                  className="py-4 rounded-2xl font-black bg-rose-600 text-white shadow-lg shadow-rose-600/20 hover:bg-rose-700 transition-all text-sm uppercase tracking-widest"
+                  className="py-3.5 rounded-2xl font-black bg-rose-600 text-white shadow-lg shadow-rose-600/20 hover:bg-rose-700 transition-all text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 >
-                  نعم، احذف الكل
+                  {isResetting ? (
+                    <>
+                      <Loader2 size={16} className="animate-spin" />
+                      <span>جاري التصفير...</span>
+                    </>
+                  ) : (
+                    <span>نعم، صفّر الكل</span>
+                  )}
                 </button>
               </div>
             </motion.div>
@@ -672,7 +801,7 @@ const DataManager = () => {
         )}
 
         {backupToRestore && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div key="restore-backup-modal" className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in font-tajawal" dir="rtl">
             <motion.div 
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -712,7 +841,7 @@ const DataManager = () => {
         )}
 
         {backupToDelete && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div key="delete-backup-modal" className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in font-tajawal" dir="rtl">
             <motion.div 
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -752,7 +881,7 @@ const DataManager = () => {
         )}
 
         {showPinSetupModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div key="pin-setup-modal" className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in font-tajawal" dir="rtl">
             <motion.div 
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -839,7 +968,7 @@ const DataManager = () => {
         )}
 
         {showDeleteAccountConfirm && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in text-right">
+          <div key="delete-account-modal" className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in text-right font-tajawal" dir="rtl">
             <motion.div 
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -899,7 +1028,9 @@ const DataManager = () => {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body
+      )}
 
       <ExportReportModal
         isOpen={showExportModal}
