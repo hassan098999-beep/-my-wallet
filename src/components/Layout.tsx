@@ -104,15 +104,15 @@ const Layout = () => {
           <motion.div
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="md:hidden fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] left-4 z-40"
+            className="md:hidden fixed bottom-[calc(5.1rem+env(safe-area-inset-bottom))] left-3 z-40"
           >
-            <Link to="/assistant">
+            <Link to="/assistant" aria-label="المساعد الذكي">
               <motion.button
                 whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                className="w-14 h-14 rounded-full bg-indigo-600 text-white shadow-lg shadow-indigo-500/30 flex items-center justify-center border-2 border-white dark:border-slate-800"
+                whileTap={{ scale: 0.94 }}
+                className="w-11 h-11 rounded-full bg-indigo-600/95 text-white shadow-lg shadow-indigo-500/30 flex items-center justify-center border-2 border-white dark:border-slate-900 cursor-pointer"
               >
-                <Sparkles size={24} />
+                <Sparkles size={19} />
               </motion.button>
             </Link>
           </motion.div>

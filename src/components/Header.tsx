@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Settings2, RefreshCcw, LogOut, LogIn, UserCircle, Moon, Sun, SlidersHorizontal, Loader2, BarChart3, History, HeartPulse, Sparkles } from 'lucide-react';
+import { Settings2, RefreshCcw, LogOut, LogIn, UserCircle, Moon, Sun, SlidersHorizontal, Loader2, BarChart3, History, HeartPulse, Sparkles, Palette } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
 import { OfflineSyncIndicator } from './OfflineSyncIndicator';
@@ -13,6 +13,7 @@ const dropdownItems = [
   { path: '/analytics', name: 'التحليلات', icon: BarChart3 },
   { path: '/financial-health', name: 'الصحة المالية', icon: HeartPulse },
   { path: '/assistant', name: 'المساعد الذكي', icon: Sparkles },
+  { path: '/settings?tab=appearance', name: 'المظهر والألوان', icon: Palette },
   { path: '/settings', name: 'الإعدادات', icon: SlidersHorizontal },
 ];
 
@@ -55,7 +56,7 @@ const Header = () => {
   }, []);
 
   return (
-    <header className="h-[calc(3.25rem+env(safe-area-inset-top))] md:h-14 pt-[env(safe-area-inset-top)] bg-white/90 dark:bg-[#0c121e]/90 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between px-3 md:px-6 z-[100] sticky top-0 shrink-0 font-tajawal">
+    <header className="h-[calc(3.25rem+env(safe-area-inset-top))] md:h-14 pt-[env(safe-area-inset-top)] bg-white/90 dark:bg-surface-dark-0/90 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between px-3 md:px-6 z-[100] sticky top-0 shrink-0 font-tajawal">
       {/* Zone 1: Breadcrumb & Title */}
       <div className="flex items-center gap-2.5">
         <div className="hidden md:flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 font-medium">

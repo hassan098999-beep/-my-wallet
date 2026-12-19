@@ -38,7 +38,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: -24 }}
       transition={{ duration: 0.18, ease: 'easeOut' }}
-      className="absolute inset-0 bg-white dark:bg-[#0c121e] z-20 flex flex-col font-tajawal"
+      className="absolute inset-0 bg-white dark:bg-surface-dark-0 z-20 flex flex-col font-tajawal"
     >
       <div className="flex items-center gap-2 px-4 py-3.5 border-b border-slate-200/80 dark:border-slate-800 shrink-0 pt-[calc(0.875rem+env(safe-area-inset-top))]">
         <button

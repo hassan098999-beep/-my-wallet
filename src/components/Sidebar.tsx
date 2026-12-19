@@ -34,7 +34,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onAddClick }) => {
   };
 
   return (
-    <div className="hidden md:flex flex-col w-64 h-full bg-white dark:bg-[#0c121e] border-l border-slate-200/80 dark:border-slate-800/80 relative z-40 shrink-0 font-tajawal">
+    <div className="hidden md:flex flex-col w-64 h-full bg-white dark:bg-surface-dark-0 border-l border-slate-200/80 dark:border-slate-800/80 relative z-40 shrink-0 font-tajawal">
       {/* Brand & Workspace Zone */}
       <div className="p-5 border-b border-slate-200/70 dark:border-slate-800/70 shrink-0">
         <div className="flex items-center gap-3">

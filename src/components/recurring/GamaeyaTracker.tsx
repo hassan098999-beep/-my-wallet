@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import toast from 'react-hot-toast';
 import { Coins, Activity, Users, Trash, Check } from 'lucide-react';
@@ -27,6 +27,8 @@ const GamaeyaTracker: React.FC<GamaeyaTrackerProps> = ({
   setIsAddingGamaeya,
   itemVariants,
 }) => {
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
+
   return (
     <>
       {/* Gamaeya Stats Dashboard */}
@@ -119,17 +121,41 @@ const GamaeyaTracker: React.FC<GamaeyaTrackerProps> = ({
                         ) : (
                           <Badge variant="warning">نشطة</Badge>
                         )}
-                        <button
-                          onClick={() => {
-                            if (confirm('هل أنت متأكد من حذف هذه الجمعية؟ لن يتم حذف المصاريف والمدخولات المسجلة سابقاً.')) {
-                              deleteGamaeya(g.id);
-                              toast.success('تم حذف الجمعية');
-                            }
-                          }}
-                          className="text-slate-300 hover:text-rose-500 p-2 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl transition-all cursor-pointer"
-                        >
-                          <Trash size={18} />
-                        </button>
+                        {confirmingDeleteId === g.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                hapticFeedback('medium');
+                                deleteGamaeya(g.id);
+                                setConfirmingDeleteId(null);
+                                toast.success('تم حذف الجمعية');
+                              }}
+                              className="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black transition-colors cursor-pointer"
+                            >
+                              تأكيد الحذف
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmingDeleteId(null)}
+                              className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-bold transition-colors cursor-pointer"
+                            >
+                              إلغاء
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              hapticFeedback('light');
+                              setConfirmingDeleteId(g.id);
+                            }}
+                            aria-label="حذف الجمعية"
+                            className="text-slate-300 hover:text-rose-500 p-2 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl transition-all cursor-pointer"
+                          >
+                            <Trash size={18} />
+                          </button>
+                        )}
                       </div>
                     </div>
 

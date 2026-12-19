@@ -64,7 +64,7 @@ export const AddExpenseTypeSelector: React.FC<AddExpenseTypeSelectorProps> = ({
     : 'تحويل بين حسابات';
 
   return (
-    <header className="relative bg-white dark:bg-[#0c121e] border-b border-slate-200/80 dark:border-slate-800/80 pt-[env(safe-area-inset-top)] shrink-0 font-tajawal">
+    <header className="relative bg-white dark:bg-surface-dark-0 border-b border-slate-200/80 dark:border-slate-800/80 pt-[env(safe-area-inset-top)] shrink-0 font-tajawal">
       {/* Subtle semantic accent line */}
       <div className={cn('h-1 w-full transition-colors duration-300', activeMeta.barClass)} />
 

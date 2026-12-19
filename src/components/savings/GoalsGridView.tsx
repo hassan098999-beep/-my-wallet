@@ -44,6 +44,7 @@ export const GoalsGridView: React.FC<GoalsGridViewProps> = ({
 }) => {
   const [activeDepositGoalId, setActiveDepositGoalId] = useState<string | null>(null);
   const [customDepositAmount, setCustomDepositAmount] = useState<string>('');
+  const [confirmingDeleteGoalId, setConfirmingDeleteGoalId] = useState<string | null>(null);
 
   // 1. Automatically sort goals by priority:
   // Emergency/Essential first, then closest to completion (% descending), then completed last.
@@ -242,7 +243,7 @@ export const GoalsGridView: React.FC<GoalsGridViewProps> = ({
             <div
               key={goal.id}
               className={cn(
-                "bg-white dark:bg-slate-900 rounded-3xl p-5 border shadow-xs flex flex-col justify-between transition-all relative overflow-hidden",
+                "bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 border shadow-xs flex flex-col justify-between transition-all relative overflow-hidden",
                 isCompleted 
                   ? "border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/10 dark:bg-emerald-950/10" 
                   : isEssential
@@ -309,18 +310,41 @@ export const GoalsGridView: React.FC<GoalsGridViewProps> = ({
                     >
                       <Edit3 size={14} />
                     </button>
-                    <button
-                      onClick={() => {
-                        hapticFeedback('warning');
-                        if (confirm(`هل أنت متأكد من رغبتك في حذف الهدف: "${goal.name}"؟`)) {
-                          onDeleteGoal(goal.id);
-                        }
-                      }}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all cursor-pointer"
-                      title="حذف الهدف"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    {confirmingDeleteGoalId === goal.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            hapticFeedback('warning');
+                            onDeleteGoal(goal.id);
+                            setConfirmingDeleteGoalId(null);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-black cursor-pointer"
+                        >
+                          تأكيد
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmingDeleteGoalId(null)}
+                          className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold cursor-pointer"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hapticFeedback('light');
+                          setConfirmingDeleteGoalId(goal.id);
+                        }}
+                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all cursor-pointer"
+                        title="حذف الهدف"
+                        aria-label="حذف الهدف"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -423,26 +447,42 @@ export const GoalsGridView: React.FC<GoalsGridViewProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => {
-                        hapticFeedback('light');
-                        setActiveDepositGoalId(goal.id);
-                      }}
-                      className="flex-1 py-2 px-3 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all cursor-pointer"
-                    >
-                      <Coins size={13} />
-                      <span>+ إيداع في الهدف</span>
-                    </button>
+                  <div className="space-y-2">
+                    {/* Always-visible 1-tap quick deposit chips */}
+                    <div dir="ltr" className="flex items-center gap-1.5">
+                      {[10, 20, 50].map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => handleFastDeposit(goal, amt)}
+                          className="flex-1 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-slate-200/70 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 text-[11px] font-black font-mono transition-all cursor-pointer active:scale-95"
+                        >
+                          +{amt}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hapticFeedback('light');
+                          setActiveDepositGoalId(goal.id);
+                        }}
+                        className="py-1.5 px-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200/60 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400 text-[11px] font-black transition-all cursor-pointer shrink-0 flex items-center gap-1"
+                        title="إيداع مبلغ مخصص"
+                      >
+                        <Coins size={13} />
+                        <span>مبلغ آخر</span>
+                      </button>
+                    </div>
 
                     {/* 1-click preset deposit if monthly target is set */}
                     {goal.monthlySavingsTarget && goal.monthlySavingsTarget > 0 && (
                       <button
+                        type="button"
                         onClick={() => handleFastDeposit(goal, goal.monthlySavingsTarget!)}
-                        className="py-2 px-2.5 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 rounded-xl text-xs font-black transition-all cursor-pointer"
+                        className="w-full py-2 px-3 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 rounded-xl text-xs font-black transition-all cursor-pointer border border-emerald-200/60 dark:border-emerald-800/50"
                         title={`إيداع القسط الشهري المحدد: ${formatCurrency(goal.monthlySavingsTarget, currency)}`}
                       >
-                        +{goal.monthlySavingsTarget}
+                        إيداع القسط الشهري (+{formatCurrency(goal.monthlySavingsTarget, currency)})
                       </button>
                     )}
                   </div>

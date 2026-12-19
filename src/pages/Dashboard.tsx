@@ -33,6 +33,8 @@ import {
   DailySpendStatus,
 } from '../components/dashboard/DashboardOverviewHero';
 import { DashboardIndicatorsStrip } from '../components/dashboard/DashboardIndicatorsStrip';
+import { RemainingAfterCommitmentsCard } from '../components/dashboard/RemainingAfterCommitmentsCard';
+import { TodaySafeSpendStrip } from '../components/dashboard/TodaySafeSpendStrip';
 import { DashboardCategoryChart } from '../components/dashboard/DashboardCategoryChart';
 import {
   DashboardActivityGrid,
@@ -393,7 +395,18 @@ const Dashboard: React.FC = () => {
       <UpcomingCommitmentsBanner />
 
       {/* Main Daily Overview */}
-      <div className="space-y-5">
+      <div className="space-y-4 sm:space-y-5">
+        <TodaySafeSpendStrip
+          todaySpent={todaySpent}
+          effectiveDailyLimit={effectiveDailyLimit}
+          effectiveRemainingToday={effectiveRemainingToday}
+          effectiveOverToday={effectiveOverToday}
+          dailySpendStatus={dailySpendStatus}
+          currency={currency}
+          hideBalances={hideBalances}
+          onQuickAddExpense={handleOpenAddExpense}
+        />
+
         <DashboardOverviewHero
           totalNetWorth={totalNetWorth}
           totalGoals={totalGoals}
@@ -413,6 +426,16 @@ const Dashboard: React.FC = () => {
           daysInMonth={daysInMonth}
           hasMonthlyBudget={globalBudgetNum > 0}
           onOpenVaults={handleOpenAccounts}
+        />
+
+        <RemainingAfterCommitmentsCard
+          liquidBalance={totalNetWorth}
+          recurringExpenses={recurringExpenses}
+          debts={debts}
+          gamaeyaList={gamaeyaList}
+          cycleEnd={rangeEnd}
+          currency={currency}
+          hideBalances={hideBalances}
         />
 
         <DashboardIndicatorsStrip

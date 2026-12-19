@@ -89,36 +89,65 @@ export const TransactionsFilters: React.FC<TransactionsFiltersProps> = ({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.1 }}
-      className="lg:col-span-3 card p-5 md:p-6 flex flex-col"
+      className="lg:col-span-3 card p-3 sm:p-5 md:p-6 flex flex-col"
     >
-      <div className="flex flex-col gap-4 md:gap-5 flex-1">
-        {/* Search and Core Controls Row */}
-        <div className="flex flex-col xl:flex-row gap-4 items-stretch xl:items-center justify-between">
+      <div className="flex flex-col gap-2.5 sm:gap-4 md:gap-5 flex-1">
+        {/* Search and Core Controls Row (compact single row on mobile) */}
+        <div className="flex flex-row items-center gap-2 md:gap-3 xl:justify-between">
           {/* Search field */}
-          <div className="relative group flex-1">
-            <Search className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-emerald-500 transition-colors size-5" />
+          <div className="relative group flex-1 min-w-0">
+            <Search className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-emerald-500 transition-colors size-4 sm:size-5 pointer-events-none" />
             <input
               type="text"
               placeholder="بحث في الملاحظات أو المصدر..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="input-field w-full pr-12 pl-4 py-3 rounded-2xl text-sm font-bold bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/80 focus:bg-white dark:focus:bg-slate-800 focus:border-emerald-500 transition-all outline-none text-slate-900 dark:text-white"
+              className="input-field w-full pr-9 sm:pr-12 pl-8 py-2.5 sm:py-3 rounded-2xl text-xs sm:text-sm font-bold bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/80 focus:bg-white dark:focus:bg-slate-800 focus:border-emerald-500 transition-all outline-none text-slate-900 dark:text-white"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                aria-label="مسح البحث"
+                onClick={() => setSearchTerm("")}
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
           </div>
 
-          {/* Segment Controls */}
-          <div className="flex flex-wrap items-center gap-3">
+          {/* Mobile compact Sort Direction toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              hapticFeedback("light");
+              setSortOrder((prev) => (prev === "desc" ? "asc" : "desc"));
+            }}
+            aria-label={sortOrder === "desc" ? "ترتيب تنازلي" : "ترتيب تصاعدي"}
+            title={sortOrder === "desc" ? "ترتيب تنازلي" : "ترتيب تصاعدي"}
+            className="md:hidden h-10 w-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
+          >
+            {sortOrder === "desc" ? (
+              <ArrowDown className="size-4 text-emerald-500" />
+            ) : (
+              <ArrowUp className="size-4 text-rose-500" />
+            )}
+          </button>
+
+          {/* Desktop Segment Controls */}
+          <div className="hidden md:flex flex-wrap items-center gap-2.5">
             {/* Type Selector Tabs */}
             <div className="flex bg-slate-100 dark:bg-slate-800/50 p-1 rounded-2xl border border-slate-200/20">
               {(["all", "expense", "income"] as const).map((type) => (
                 <button
                   key={type}
+                  type="button"
                   onClick={() => {
                     hapticFeedback("light");
                     setTransactionType(type);
                   }}
                   className={cn(
-                    "px-4 py-2 rounded-xl text-xs font-black transition-all relative whitespace-nowrap",
+                    "px-3.5 py-2 rounded-xl text-xs font-black transition-all relative whitespace-nowrap cursor-pointer",
                     transactionType === type
                       ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm"
                       : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300",
@@ -133,37 +162,16 @@ export const TransactionsFilters: React.FC<TransactionsFiltersProps> = ({
               ))}
             </div>
 
-            {/* Filter Toggle Button */}
-            <button
-              onClick={() => {
-                hapticFeedback("medium");
-                setShowFilters(!showFilters);
-              }}
-              className={cn(
-                "flex items-center gap-2 px-4 py-2.5 rounded-2xl border-2 transition-all shadow-sm active:scale-95 text-xs font-black relative overflow-visible",
-                showFilters
-                  ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400"
-                  : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800",
-              )}
-            >
-              <Filter className="size-4" />
-              <span>فلاتر متقدمة</span>
-              {activeFiltersCount > 0 && (
-                <span className="absolute -top-2.5 -left-2.5 bg-emerald-500 text-white size-5 rounded-full flex items-center justify-center text-[9px] font-black border-2 border-white dark:border-slate-900">
-                  {activeFiltersCount}
-                </span>
-              )}
-            </button>
-
             {/* Sort Fields & Order Section */}
             <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/50 p-1 rounded-2xl border border-slate-200/20">
               <button
+                type="button"
                 onClick={() => {
                   hapticFeedback("light");
                   setSortField("date");
                 }}
                 className={cn(
-                  "px-3 py-2 rounded-xl text-xs font-black transition-all",
+                  "px-3 py-2 rounded-xl text-xs font-black transition-all cursor-pointer",
                   sortField === "date"
                     ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm"
                     : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300",
@@ -172,12 +180,13 @@ export const TransactionsFilters: React.FC<TransactionsFiltersProps> = ({
                 التاريخ
               </button>
               <button
+                type="button"
                 onClick={() => {
                   hapticFeedback("light");
                   setSortField("amount");
                 }}
                 className={cn(
-                  "px-3 py-2 rounded-xl text-xs font-black transition-all",
+                  "px-3 py-2 rounded-xl text-xs font-black transition-all cursor-pointer",
                   sortField === "amount"
                     ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm"
                     : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300",
@@ -189,11 +198,12 @@ export const TransactionsFilters: React.FC<TransactionsFiltersProps> = ({
               <div className="w-[1px] h-4 bg-slate-200 dark:bg-slate-700 mx-1" />
 
               <button
+                type="button"
                 onClick={() => {
                   hapticFeedback("light");
                   setSortOrder((prev) => (prev === "desc" ? "asc" : "desc"));
                 }}
-                className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-lg text-slate-600 dark:text-slate-300 transition-colors"
+                className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-lg text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
                 title={sortOrder === "desc" ? "ترتيب تنازلي" : "ترتيب تصاعدي"}
               >
                 {sortOrder === "desc" ? (
@@ -204,37 +214,63 @@ export const TransactionsFilters: React.FC<TransactionsFiltersProps> = ({
               </button>
             </div>
           </div>
+
+          {/* Filter Toggle Button (compact icon on mobile, labeled on desktop) */}
+          <button
+            type="button"
+            onClick={() => {
+              hapticFeedback("medium");
+              setShowFilters(!showFilters);
+            }}
+            aria-label="فلاتر متقدمة"
+            className={cn(
+              "flex items-center justify-center gap-2 h-10 md:h-auto px-3 md:px-4 md:py-2.5 rounded-xl md:rounded-2xl border-2 transition-all shadow-sm active:scale-95 text-xs font-black relative overflow-visible shrink-0 cursor-pointer",
+              showFilters
+                ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400"
+                : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800",
+            )}
+          >
+            <Filter className="size-4" />
+            <span className="hidden md:inline">فلاتر متقدمة</span>
+            {activeFiltersCount > 0 && (
+              <span className="absolute -top-2 -left-2 bg-emerald-500 text-white size-5 rounded-full flex items-center justify-center text-[9px] font-black border-2 border-white dark:border-slate-900">
+                {activeFiltersCount}
+              </span>
+            )}
+          </button>
         </div>
 
         {/* Dismissible Filter Badges (Tag row) */}
         {activeFiltersList.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/60">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 pl-1">
-              الفلاتر النشطة:
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/60">
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 pl-1">
+              الفلاتر:
             </span>
             {activeFiltersList.map((filter) => (
               <div
                 key={filter.id}
-                className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 rounded-full text-xs font-bold border border-emerald-500/20"
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 rounded-full text-[11px] font-bold border border-emerald-500/20"
               >
                 <span>{filter.label}</span>
                 <button
+                  type="button"
                   onClick={() => {
                     hapticFeedback("light");
                     filter.clear();
                   }}
-                  className="p-0.5 hover:bg-emerald-500/20 text-emerald-500 hover:text-emerald-700 rounded-full transition-colors"
+                  className="p-0.5 hover:bg-emerald-500/20 text-emerald-500 hover:text-emerald-700 rounded-full transition-colors cursor-pointer"
                 >
                   <X className="size-3" />
                 </button>
               </div>
             ))}
             <button
+              type="button"
               onClick={() => {
                 hapticFeedback("heavy");
                 clearAllFilters();
               }}
-              className="text-[10px] font-black text-rose-500 hover:text-rose-700 underline transition-colors pr-2"
+              className="text-[10px] font-black text-rose-500 hover:text-rose-700 underline transition-colors pr-1 cursor-pointer"
             >
               مسح الكل
             </button>
@@ -248,10 +284,70 @@ export const TransactionsFilters: React.FC<TransactionsFiltersProps> = ({
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25, ease: "easeInOut" }}
+              transition={{ duration: 0.22, ease: "easeInOut" }}
               className="overflow-hidden"
             >
-              <div className="pt-5 border-t border-slate-100 dark:border-slate-800/80 space-y-6">
+              <div className="pt-3.5 md:pt-5 border-t border-slate-100 dark:border-slate-800/80 space-y-4 md:space-y-6">
+                {/* Mobile-only Type & Sort Field selectors tucked cleanly inside collapsible panel */}
+                <div className="flex md:hidden flex-wrap items-center justify-between gap-2">
+                  <div className="flex bg-slate-100 dark:bg-slate-800/60 p-1 rounded-xl flex-1 min-w-[180px]">
+                    {(["all", "expense", "income"] as const).map((type) => (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => {
+                          hapticFeedback("light");
+                          setTransactionType(type);
+                        }}
+                        className={cn(
+                          "flex-1 py-1.5 rounded-lg text-[11px] font-black transition-all whitespace-nowrap cursor-pointer",
+                          transactionType === type
+                            ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs"
+                            : "text-slate-500 dark:text-slate-400",
+                        )}
+                      >
+                        {type === "all"
+                          ? "الكل"
+                          : type === "expense"
+                            ? "المصاريف"
+                            : "الدخل"}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex bg-slate-100 dark:bg-slate-800/60 p-1 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticFeedback("light");
+                        setSortField("date");
+                      }}
+                      className={cn(
+                        "px-2.5 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer",
+                        sortField === "date"
+                          ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs"
+                          : "text-slate-500 dark:text-slate-400",
+                      )}
+                    >
+                      التاريخ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticFeedback("light");
+                        setSortField("amount");
+                      }}
+                      className={cn(
+                        "px-2.5 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer",
+                        sortField === "amount"
+                          ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs"
+                          : "text-slate-500 dark:text-slate-400",
+                      )}
+                    >
+                      المبلغ
+                    </button>
+                  </div>
+                </div>
                 {/* Presets and Basic controls */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                   {/* Column 1: Time range & Presets */}

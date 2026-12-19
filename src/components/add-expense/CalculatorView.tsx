@@ -17,13 +17,19 @@ import {
   Loader2,
   Target,
   SlidersHorizontal,
+  Coins,
 } from 'lucide-react';
 import { format, subDays } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { formatCurrency, cn, hapticFeedback, safeParseISO } from '../../utils';
+import {
+  calculateRoundUpAmount,
+  resolveRoundUpTargetGoal,
+  shouldTriggerAutoRoundUp,
+} from '../../utils/roundUp';
 import { DynamicIcon } from '../DynamicIcon';
 import CalculatorKeypad from '../CalculatorKeypad';
-import { PaymentMethod, Category, Account, Goal } from '../../types';
+import { PaymentMethod, Category, Account, Goal, AutoRoundUpSetting } from '../../types';
 import { normalizeArabic } from '../../constants/categoryCatalog';
 import {
   AddExpenseSubView,
@@ -91,6 +97,7 @@ interface CalculatorViewProps {
   noteSuggestions: string[];
   sessionEntries: SessionEntry[];
   onUndoSessionEntry: (entry: SessionEntry) => void;
+  autoRoundUpSetting?: AutoRoundUpSetting;
 }
 
 const PAYMENT_METHODS: Array<{ id: PaymentMethod; label: string; icon: string }> = [
@@ -147,6 +154,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   noteSuggestions,
   sessionEntries,
   onUndoSessionEntry,
+  autoRoundUpSetting,
 }) => {
   const [mobileKeypadHidden, setMobileKeypadHidden] = useState(true);
   const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
@@ -199,6 +207,24 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   const canPinCurrent =
     type === 'expense' && !isEditing && Boolean(selectedCategory) && evaluated !== null && evaluated > 0;
 
+  const autoRoundUpPreview = useMemo(() => {
+    if (type !== 'expense' || isEditing || evaluated === null || evaluated <= 0) return null;
+    const eligible = shouldTriggerAutoRoundUp({
+      setting: autoRoundUpSetting,
+      amount: evaluated,
+      categoryType: selectedCategory?.type,
+      paymentMethod,
+    });
+    if (!eligible) return null;
+    const change = calculateRoundUpAmount(evaluated, autoRoundUpSetting?.multiplier || 1);
+    if (change <= 0) return null;
+    const targetGoal = resolveRoundUpTargetGoal(goals, autoRoundUpSetting?.targetGoalId);
+    return {
+      change,
+      goalName: targetGoal?.name || 'حصالة الفكة',
+    };
+  }, [type, isEditing, evaluated, autoRoundUpSetting, selectedCategory?.type, paymentMethod, goals]);
+
   const favoriteCategoryIds = useMemo(
     () => new Set(favoriteCategories.map((c) => c.id)),
     [favoriteCategories]
@@ -216,6 +242,11 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     }
     return merged;
   }, [favoriteCategories, categories]);
+
+  const quickCategoryChips = useMemo(
+    () => orderedCategories.slice(0, 5),
+    [orderedCategories]
+  );
 
   const normalizedCategoryQuery = useMemo(
     () => normalizeArabic(categoryDropdownQuery.trim()),
@@ -419,13 +450,26 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           </button>
         ))}
       </div>
+
+      {/* Live Auto Round-Up Preview */}
+      {autoRoundUpPreview && (
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-200/70 dark:border-amber-800/60 text-[11px]">
+          <div className="flex items-center gap-1.5 min-w-0 text-amber-800 dark:text-amber-300 font-bold">
+            <Coins size={13} className="shrink-0 text-amber-600 dark:text-amber-400" />
+            <span className="truncate">ستُضاف تلقائياً إلى {autoRoundUpPreview.goalName}</span>
+          </div>
+          <span dir="ltr" className="font-mono font-black tabular-nums text-amber-700 dark:text-amber-300 shrink-0">
+            +{formatCurrency(autoRoundUpPreview.change, currency)}
+          </span>
+        </div>
+      )}
     </div>
   );
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col md:grid md:grid-cols-12 font-tajawal bg-white dark:bg-[#0c121e]">
+    <div className="flex-1 min-h-0 flex flex-col md:grid md:grid-cols-12 font-tajawal bg-white dark:bg-surface-dark-0">
       {/* Mobile sticky amount & quick-add chips right under tabs */}
-      <div className="md:hidden px-3.5 py-2 border-b border-slate-100 dark:border-slate-800/80 bg-white dark:bg-[#0c121e] shrink-0">
+      <div className="md:hidden px-3.5 py-2 border-b border-slate-100 dark:border-slate-800/80 bg-white dark:bg-surface-dark-0 shrink-0">
         {renderAmountSection(true)}
       </div>
 
@@ -466,6 +510,44 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 عرض الكل ({categories.length})
               </button>
             </div>
+
+            {/* Quick recent/favorite category chips above dropdown for 1-tap selection */}
+            {quickCategoryChips.length > 0 && (
+              <div
+                aria-label="فئات سريعة"
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+              >
+                {quickCategoryChips.map((cat) => {
+                  const isSelected = selectedCategory?.id === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        hapticFeedback('light');
+                        onSelectCategory(cat.id);
+                        setCategoryDropdownOpen(false);
+                        setCategoryDropdownQuery('');
+                      }}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl border text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer active:scale-95',
+                        isSelected
+                          ? 'bg-slate-900 dark:bg-white border-slate-900 dark:border-white text-white dark:text-slate-900 shadow-xs'
+                          : 'bg-slate-50 dark:bg-slate-900/80 border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-400/70'
+                      )}
+                    >
+                      <span
+                        className="w-5 h-5 rounded-md flex items-center justify-center text-white shrink-0"
+                        style={{ backgroundColor: cat.color || '#10b981' }}
+                      >
+                        <DynamicIcon name={cat.icon || 'Circle'} size={12} />
+                      </span>
+                      <span className="max-w-[90px] truncate">{cat.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             <div ref={categoryDropdownRef} className="relative">
               <button

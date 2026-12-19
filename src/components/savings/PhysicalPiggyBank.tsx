@@ -158,24 +158,16 @@ export const PhysicalPiggyBank: React.FC<PhysicalPiggyBankProps> = ({ itemVarian
     
     if (!activePhysicalGoal) {
       hapticFeedback('light');
-      const confirmCreate = window.confirm('لم يتم العثور على حصالة واقع مخصصة. هل تريد إنشاء "حصالة الواقع الفعلية 🪙" تلقائياً لحفظ هذه المبالغ؟');
-      if (!confirmCreate) return;
-      
-      const newGoalId = crypto.randomUUID();
-      const newGoal: Goal = {
-        id: newGoalId,
-        name: 'حصالة الواقع الفعلية 🪙',
-        targetAmount: 500,
-        currentAmount: 0,
-        deadline: new Date(new Date().getFullYear(), 11, 31).toISOString(),
-        createdAt: new Date().toISOString(),
-        isPhysicalPiggyBank: true
-      };
-      
       try {
-        await addGoal(newGoal);
-        activePhysicalGoal = newGoal;
-      } catch (err) {
+        activePhysicalGoal = await addGoal({
+          name: 'حصالة الواقع الفعلية',
+          targetAmount: 500,
+          currentAmount: 0,
+          deadline: new Date(new Date().getFullYear(), 11, 31).toISOString(),
+          createdAt: new Date().toISOString(),
+          isPhysicalPiggyBank: true,
+        });
+      } catch {
         toast.error('حدث خطأ أثناء إنشاء الحصالة');
         return;
       }
@@ -229,24 +221,16 @@ export const PhysicalPiggyBank: React.FC<PhysicalPiggyBankProps> = ({ itemVarian
 
     if (!activePhysicalGoal) {
       hapticFeedback('light');
-      const confirmCreate = window.confirm('لم يتم العثور على حصالة واقع مخصصة. هل تريد إنشاء "حصالة الواقع الفعلية 🪙" تلقائياً لحفظ هذه المبالغ؟');
-      if (!confirmCreate) return;
-      
-      const newGoalId = crypto.randomUUID();
-      const newGoal: Goal = {
-        id: newGoalId,
-        name: 'حصالة الواقع الفعلية 🪙',
-        targetAmount: 500,
-        currentAmount: 0,
-        deadline: new Date(new Date().getFullYear(), 11, 31).toISOString(),
-        createdAt: new Date().toISOString(),
-        isPhysicalPiggyBank: true
-      };
-      
       try {
-        await addGoal(newGoal);
-        activePhysicalGoal = newGoal;
-      } catch (err) {
+        activePhysicalGoal = await addGoal({
+          name: 'حصالة الواقع الفعلية',
+          targetAmount: 500,
+          currentAmount: 0,
+          deadline: new Date(new Date().getFullYear(), 11, 31).toISOString(),
+          createdAt: new Date().toISOString(),
+          isPhysicalPiggyBank: true,
+        });
+      } catch {
         toast.error('حدث خطأ أثناء إنشاء الحصالة');
         return;
       }

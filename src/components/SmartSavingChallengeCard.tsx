@@ -6,6 +6,7 @@ import { getSmartSavingChallenge } from '../services/geminiService';
 import { SmartSavingChallenge } from '../types';
 import { formatCurrency, hapticFeedback, getBudgetMonth } from '../utils';
 import toast from 'react-hot-toast';
+import { showUndoToast } from '../utils/undoToast';
 
 export const SmartSavingChallengeCard: React.FC = () => {
   const { 
@@ -100,10 +101,14 @@ export const SmartSavingChallengeCard: React.FC = () => {
   };
 
   const handleAbandon = async () => {
-    if (!window.confirm('هل أنت متأكد من إلغاء التحدي الحالي؟ لن يتم حفظ أي تقدم.')) return;
+    if (!activeChallenge) return;
     hapticFeedback('medium');
+    const previousChallenge = activeChallenge;
     updateActiveChallenge(undefined);
-    toast.success('تم إلغاء التحدي الحالي.');
+    showUndoToast('تم إلغاء التحدي الحالي', () => {
+      updateActiveChallenge(previousChallenge);
+      toast.success('تمت استعادة التحدي');
+    });
   };
 
   const handleToggleTip = (index: number) => {

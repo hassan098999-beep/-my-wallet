@@ -779,11 +779,8 @@ const IncomePage = ({ embedded = false }: { embedded?: boolean }) => {
                         {/* Remove / delete Action button with popup haptic */}
                         <button
                           onClick={() => {
-                            if (window.confirm('هل أنت متأكد من رغبتك بحذف هذا القيد المالي؟ (سيؤثر ذلك على أرصدة الحسابات والأهداف المرتبطة)')) {
-                              hapticFeedback('warning');
-                              deleteIncome(item.id);
-                              toast.success('تم إقصاء وحذف قيد الدخل بنجاح');
-                            }
+                            hapticFeedback('warning');
+                            deleteIncome(item.id);
                           }}
                           className="p-2 text-slate-350 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg opacity-100 sm:opacity-0 group-hover:opacity-100 transition-all cursor-pointer shrink-0"
                           title="إزالة الحوالة"

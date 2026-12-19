@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import toast from 'react-hot-toast';
+import { showUndoToast } from '../utils/undoToast';
 import { addDays, addWeeks, addMonths, addYears } from 'date-fns';
 import {
   Expense,
@@ -17,7 +18,33 @@ import {
   AutoRoundUpSetting,
   SmartSavingChallenge,
 } from '../types';
-import { safeStorage } from '../utils';
+import { formatCurrency, safeStorage } from '../utils';
+import {
+  DEFAULT_PIGGY_GOAL_NAME,
+  ROUND_UP_TAG,
+  calculateRoundUpAmount,
+  isAutoRoundUpExpense,
+  resolveRoundUpTargetGoal,
+  shouldTriggerAutoRoundUp,
+} from '../utils/roundUp';
+import {
+  AccentPresetId,
+  DEFAULT_ACCENT_COLOR,
+  DEFAULT_CUSTOM_ACCENT_HEX,
+  DEFAULT_DARK_TONE,
+  DEFAULT_DENSITY,
+  DEFAULT_FONT_SCALE,
+  DarkToneId,
+  DensityId,
+  FontScaleId,
+  THEME_STORAGE_KEYS,
+  applyThemePreferences,
+  isAccentPresetId,
+  isDarkToneId,
+  isDensityId,
+  isFontScaleId,
+  loadStoredThemePreferences,
+} from '../utils/themePreferences';
 import { ACHIEVEMENTS } from '../constants/achievements';
 import { evaluateAchievements } from '../utils/achievements';
 import {
@@ -45,6 +72,17 @@ interface AppContextType {
   completeOnboarding: () => void;
   theme: 'light' | 'dark';
   setTheme: (theme: 'light' | 'dark') => void;
+  accentColor: AccentPresetId;
+  setAccentColor: (accent: AccentPresetId) => void;
+  customAccentHex: string;
+  setCustomAccentHex: (hex: string) => void;
+  darkTone: DarkToneId;
+  setDarkTone: (tone: DarkToneId) => void;
+  fontScale: FontScaleId;
+  setFontScale: (scale: FontScaleId) => void;
+  density: DensityId;
+  setDensity: (density: DensityId) => void;
+  resetAppearance: () => void;
   userName: string;
   setUserName: (name: string) => void;
   achievements: Achievement[];
@@ -89,13 +127,14 @@ interface AppContextType {
   deleteAccount: (id: string) => Promise<void>;
   transferAccount: (fromId: string, toId: string, amount: number, date?: string, note?: string) => Promise<void>;
   addDebt: (debt: Omit<Debt, 'id'>) => Promise<void>;
+  addDebtPayment: (id: string, amount: number, note?: string, accountId?: string) => Promise<void>;
   toggleDebtPaid: (id: string) => Promise<void>;
   deleteDebt: (id: string) => Promise<void>;
   addGamaeya: (gamaeya: Omit<Gamaeya, 'id' | 'status'> & { status?: 'active' | 'completed' }) => Promise<void>;
   payGamaeyaMonth: (id: string, monthNum: number) => Promise<void>;
   receiveGamaeyaPayout: (gamaeyaId: string) => Promise<void>;
   deleteGamaeya: (id: string) => Promise<void>;
-  addGoal: (goal: Omit<Goal, 'id'>) => Promise<void>;
+  addGoal: (goal: Omit<Goal, 'id'>) => Promise<Goal>;
   updateGoal: (id: string, updates: Partial<Goal>) => Promise<void>;
   deleteGoal: (id: string) => Promise<void>;
   setBudget: (budget: Budget) => Promise<void>;
@@ -211,6 +250,9 @@ const DEFAULT_ROUND_UP: AutoRoundUpSetting = {
   enabled: false,
   targetGoalId: 'goal-1',
   multiplier: 1,
+  deductFromAccount: true,
+  paymentMethods: [],
+  minPurchaseAmount: 0,
 };
 
 function advanceRecurringDate(interval: RecurringInterval, currentDate: string): string {
@@ -269,16 +311,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     safeStorage.setItem('masarifi_onboarding_completed', 'true');
     toast.success('✨ أهلاً بك! تم بدء رحلتك المالية بنجاح');
   }, []);
-  const [theme, setThemeState] = useState<'light' | 'dark'>(() => {
-    return safeStorage.getItem('masarifi_theme') === 'dark' ? 'dark' : 'light';
-  });
+  const initialThemePrefs = useMemo(() => loadStoredThemePreferences(), []);
+  const [theme, setThemeState] = useState<'light' | 'dark'>(initialThemePrefs.theme);
+  const [accentColor, setAccentColorState] = useState<AccentPresetId>(initialThemePrefs.accentColor);
+  const [customAccentHex, setCustomAccentHexState] = useState<string>(initialThemePrefs.customAccentHex);
+  const [darkTone, setDarkToneState] = useState<DarkToneId>(initialThemePrefs.darkTone);
+  const [fontScale, setFontScaleState] = useState<FontScaleId>(initialThemePrefs.fontScale);
+  const [density, setDensityState] = useState<DensityId>(initialThemePrefs.density);
+
   const setTheme = useCallback((next: 'light' | 'dark') => {
     setThemeState(next);
-    safeStorage.setItem('masarifi_theme', next);
+    safeStorage.setItem(THEME_STORAGE_KEYS.mode, next);
   }, []);
+  const setAccentColor = useCallback((next: AccentPresetId) => {
+    setAccentColorState(next);
+    safeStorage.setItem(THEME_STORAGE_KEYS.accent, next);
+  }, []);
+  const setCustomAccentHex = useCallback((hex: string) => {
+    setCustomAccentHexState(hex);
+    safeStorage.setItem(THEME_STORAGE_KEYS.customHex, hex);
+    setAccentColorState('custom');
+    safeStorage.setItem(THEME_STORAGE_KEYS.accent, 'custom');
+  }, []);
+  const setDarkTone = useCallback((next: DarkToneId) => {
+    setDarkToneState(next);
+    safeStorage.setItem(THEME_STORAGE_KEYS.darkTone, next);
+  }, []);
+  const setFontScale = useCallback((next: FontScaleId) => {
+    setFontScaleState(next);
+    safeStorage.setItem(THEME_STORAGE_KEYS.fontScale, next);
+  }, []);
+  const setDensity = useCallback((next: DensityId) => {
+    setDensityState(next);
+    safeStorage.setItem(THEME_STORAGE_KEYS.density, next);
+  }, []);
+  const resetAppearance = useCallback(() => {
+    setAccentColor(DEFAULT_ACCENT_COLOR);
+    setCustomAccentHexState(DEFAULT_CUSTOM_ACCENT_HEX);
+    safeStorage.setItem(THEME_STORAGE_KEYS.customHex, DEFAULT_CUSTOM_ACCENT_HEX);
+    setDarkTone(DEFAULT_DARK_TONE);
+    setFontScale(DEFAULT_FONT_SCALE);
+    setDensity(DEFAULT_DENSITY);
+    toast.success('تمت استعادة إعدادات المظهر الافتراضية');
+  }, [setAccentColor, setDarkTone, setFontScale, setDensity]);
+
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-  }, [theme]);
+    applyThemePreferences({ theme, accentColor, customAccentHex, darkTone, fontScale, density });
+  }, [theme, accentColor, customAccentHex, darkTone, fontScale, density]);
 
   const [userName, setUserNameState] = useState<string>(() => {
     return safeStorage.getItem('masarifi_user_name') || 'حسان الرياحي';
@@ -316,6 +395,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         enabled: Boolean(parsed?.enabled),
         targetGoalId: typeof parsed?.targetGoalId === 'string' ? parsed.targetGoalId : DEFAULT_ROUND_UP.targetGoalId,
         multiplier: typeof parsed?.multiplier === 'number' && parsed.multiplier > 0 ? parsed.multiplier : 1,
+        deductFromAccount: parsed?.deductFromAccount !== false,
+        paymentMethods: Array.isArray(parsed?.paymentMethods) ? parsed.paymentMethods : [],
+        minPurchaseAmount: typeof parsed?.minPurchaseAmount === 'number' && parsed.minPurchaseAmount >= 0 ? parsed.minPurchaseAmount : 0,
       };
     } catch {
       return DEFAULT_ROUND_UP;
@@ -479,8 +561,124 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       createdAt: exp.createdAt || new Date().toISOString(),
     };
-    setExpenses(prev => [newExp, ...prev]);
-    toast.success('تمت إضافة المصروف بنجاح');
+
+    const expenseCategory = categories.find(c => c.id === exp.categoryId);
+    const qualifiesForRoundUp = shouldTriggerAutoRoundUp({
+      setting: autoRoundUpSetting,
+      amount: Number(exp.amount) || 0,
+      isTransfer: exp.isTransfer,
+      goalId: exp.goalId,
+      categoryType: expenseCategory?.type,
+      paymentMethod: exp.paymentMethod,
+    });
+
+    if (!qualifiesForRoundUp) {
+      setExpenses(prev => [newExp, ...prev]);
+      toast.success('تمت إضافة المصروف بنجاح');
+      return;
+    }
+
+    const roundUpAmount = calculateRoundUpAmount(
+      Number(exp.amount) || 0,
+      autoRoundUpSetting.multiplier || 1
+    );
+    if (roundUpAmount <= 0) {
+      setExpenses(prev => [newExp, ...prev]);
+      toast.success('تمت إضافة المصروف بنجاح');
+      return;
+    }
+
+    // Resolve target piggy bank goal (auto-create one if none exists yet)
+    let targetGoal = resolveRoundUpTargetGoal(goals, autoRoundUpSetting.targetGoalId);
+    let createdGoal: Goal | null = null;
+    if (!targetGoal) {
+      createdGoal = {
+        id: `goal-${Date.now()}-piggy`,
+        name: DEFAULT_PIGGY_GOAL_NAME,
+        targetAmount: 500,
+        currentAmount: roundUpAmount,
+        deadline: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        isPhysicalPiggyBank: true,
+        color: '#f59e0b',
+        icon: 'Coins',
+      };
+      targetGoal = createdGoal;
+      setGoals(prev => [...prev, createdGoal!]);
+      updateAutoRoundUpSetting({
+        ...autoRoundUpSetting,
+        targetGoalId: createdGoal.id,
+      });
+    } else {
+      const targetId = targetGoal.id;
+      setGoals(prev =>
+        prev.map(g =>
+          g.id === targetId
+            ? { ...g, currentAmount: Number(((Number(g.currentAmount) || 0) + roundUpAmount).toFixed(3)) }
+            : g
+        )
+      );
+    }
+
+    const savingCategory =
+      categories.find(c => c.type === 'saving') ||
+      categories.find(c => c.name.includes('ادخار')) ||
+      expenseCategory;
+
+    const roundUpExpId = `exp-rup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const sourceLabel = exp.note?.trim() || expenseCategory?.name || 'مشتريات';
+    const roundUpExp: Expense = {
+      id: roundUpExpId,
+      amount: roundUpAmount,
+      categoryId: savingCategory?.id || exp.categoryId,
+      accountId: exp.accountId,
+      goalId: targetGoal.id,
+      date: exp.date,
+      note: `${ROUND_UP_TAG}: ${sourceLabel}`,
+      paymentMethod: exp.paymentMethod,
+      isTransfer: true,
+      roundUpSourceExpenseId: newExp.id,
+      createdAt: new Date(Date.now() + 1).toISOString(),
+    };
+
+    const shouldDeductAccount = autoRoundUpSetting.deductFromAccount !== false && Boolean(exp.accountId);
+    if (shouldDeductAccount && exp.accountId) {
+      const accId = exp.accountId;
+      setAccounts(prev =>
+        prev.map(a =>
+          a.id === accId
+            ? { ...a, balance: Number((a.balance - roundUpAmount).toFixed(3)) }
+            : a
+        )
+      );
+    }
+
+    setExpenses(prev => [roundUpExp, newExp, ...prev]);
+
+    const capturedGoalId = targetGoal.id;
+    const capturedAccountId = shouldDeductAccount ? exp.accountId : undefined;
+    showUndoToast(
+      `تمت إضافة المصروف وإيداع ${formatCurrency(roundUpAmount, currency)} في «${targetGoal.name}»`,
+      () => {
+        setExpenses(prev => prev.filter(e => e.id !== roundUpExpId));
+        setGoals(prev =>
+          prev.map(g =>
+            g.id === capturedGoalId
+              ? { ...g, currentAmount: Number(Math.max(0, (Number(g.currentAmount) || 0) - roundUpAmount).toFixed(3)) }
+              : g
+          )
+        );
+        if (capturedAccountId) {
+          setAccounts(prev =>
+            prev.map(a =>
+              a.id === capturedAccountId
+                ? { ...a, balance: Number((a.balance + roundUpAmount).toFixed(3)) }
+                : a
+            )
+          );
+        }
+        toast.success('تم التراجع عن إيداع الفكة التلقائية');
+      }
+    );
   };
 
   const updateExpense = async (id: string, updates: Partial<Expense>) => {
@@ -489,8 +687,93 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteExpense = async (id: string) => {
-    setExpenses(prev => prev.filter(e => e.id !== id));
-    toast.success('تم حذف المصروف');
+    const deleted = expenses.find(e => e.id === id);
+    const linkedRoundUps = expenses.filter(e => e.roundUpSourceExpenseId === id);
+    const roundUpsToReverse: Expense[] = [];
+
+    if (deleted && isAutoRoundUpExpense(deleted) && deleted.goalId) {
+      roundUpsToReverse.push(deleted);
+    }
+    for (const r of linkedRoundUps) {
+      if (r.goalId && !roundUpsToReverse.some(x => x.id === r.id)) {
+        roundUpsToReverse.push(r);
+      }
+    }
+
+    const idsToRemove = new Set<string>([id, ...linkedRoundUps.map(r => r.id)]);
+    setExpenses(prev => prev.filter(e => !idsToRemove.has(e.id)));
+
+    const shouldRefundAccount = autoRoundUpSetting.deductFromAccount !== false;
+    if (roundUpsToReverse.length > 0) {
+      setGoals(prev =>
+        prev.map(g => {
+          const delta = roundUpsToReverse
+            .filter(r => r.goalId === g.id)
+            .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+          if (delta <= 0) return g;
+          return {
+            ...g,
+            currentAmount: Number(Math.max(0, (Number(g.currentAmount) || 0) - delta).toFixed(3)),
+          };
+        })
+      );
+      if (shouldRefundAccount) {
+        setAccounts(prev =>
+          prev.map(a => {
+            const delta = roundUpsToReverse
+              .filter(r => r.accountId === a.id)
+              .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+            if (delta <= 0) return a;
+            return { ...a, balance: Number((a.balance + delta).toFixed(3)) };
+          })
+        );
+      }
+    }
+
+    if (deleted) {
+      const removedEntries = [deleted, ...linkedRoundUps];
+      const msg =
+        linkedRoundUps.length > 0
+          ? 'تم حذف المصروف واسترجاع الفكة التلقائية'
+          : isAutoRoundUpExpense(deleted)
+          ? 'تم حذف إيداع الفكة التلقائية وتحديث رصيد الحصالة'
+          : 'تم حذف المصروف';
+      showUndoToast(msg, () => {
+        setExpenses(prev => {
+          const existing = new Set(prev.map(e => e.id));
+          const restored = removedEntries.filter(e => !existing.has(e.id));
+          return restored.length > 0 ? [...restored, ...prev] : prev;
+        });
+        if (roundUpsToReverse.length > 0) {
+          setGoals(prev =>
+            prev.map(g => {
+              const delta = roundUpsToReverse
+                .filter(r => r.goalId === g.id)
+                .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+              if (delta <= 0) return g;
+              return {
+                ...g,
+                currentAmount: Number(((Number(g.currentAmount) || 0) + delta).toFixed(3)),
+              };
+            })
+          );
+          if (shouldRefundAccount) {
+            setAccounts(prev =>
+              prev.map(a => {
+                const delta = roundUpsToReverse
+                  .filter(r => r.accountId === a.id)
+                  .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+                if (delta <= 0) return a;
+                return { ...a, balance: Number((a.balance - delta).toFixed(3)) };
+              })
+            );
+          }
+        }
+        toast.success('تمت استعادة العملية');
+      });
+    } else {
+      toast.success('تم حذف المصروف');
+    }
   };
 
   const addIncome = async (inc: Omit<Income, 'id' | 'createdAt'> & { createdAt?: string }) => {
@@ -509,8 +792,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteIncome = async (id: string) => {
+    const deleted = income.find(i => i.id === id);
     setIncome(prev => prev.filter(i => i.id !== id));
-    toast.success('تم حذف الدخل');
+    if (deleted) {
+      showUndoToast('تم حذف الدخل', () => {
+        setIncome(prev => (prev.some(i => i.id === deleted.id) ? prev : [deleted, ...prev]));
+        toast.success('تمت استعادة الدخل');
+      });
+    } else {
+      toast.success('تم حذف الدخل');
+    }
   };
 
   const addRecurringExpense = async (exp: Omit<RecurringExpense, 'id'>) => {
@@ -523,17 +814,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteRecurringExpense = async (id: string) => {
+    const deleted = recurringExpenses.find(r => r.id === id);
     setRecurringExpenses(prev => prev.filter(r => r.id !== id));
-    toast.success('تم حذف المصروف المتكرر');
+    if (deleted) {
+      showUndoToast('تم حذف الالتزام الدوري', () => {
+        setRecurringExpenses(prev => (prev.some(r => r.id === deleted.id) ? prev : [deleted, ...prev]));
+        toast.success('تمت استعادة الالتزام');
+      });
+    } else {
+      toast.success('تم حذف المصروف المتكرر');
+    }
   };
 
   const payRecurringExpenseNow = async (id: string, accountId?: string) => {
     const target = recurringExpenses.find(r => r.id === id);
     if (!target) return;
     const chosenAccountId = accountId || target.accountId;
+    const previousNextDate = target.nextDate;
     const today = new Date().toISOString().split('T')[0];
+    const expId = `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newExp: Expense = {
-      id: 'exp-' + Date.now(),
+      id: expId,
       amount: target.amount,
       categoryId: target.categoryId,
       subcategoryId: target.subcategoryId,
@@ -549,7 +850,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     const nextDate = advanceRecurringDate(target.interval, target.nextDate || today);
     setRecurringExpenses(prev => prev.map(r => r.id === id ? { ...r, nextDate } : r));
-    toast.success('تم تسجيل سداد الالتزام بنجاح');
+    const billLabel = target.note || 'الالتزام الدوري';
+    showUndoToast(`تم سداد «${billLabel}» وتحديث الموعد القادم`, () => {
+      setExpenses(prev => prev.filter(e => e.id !== expId));
+      if (chosenAccountId) {
+        setAccounts(prev => prev.map(a => a.id === chosenAccountId ? { ...a, balance: Number((a.balance + target.amount).toFixed(3)) } : a));
+      }
+      setRecurringExpenses(prev => prev.map(r => r.id === id ? { ...r, nextDate: previousNextDate } : r));
+      toast.success('تم التراجع عن سداد الالتزام واسترجاع الرصيد');
+    });
   };
 
   const addCategory = async (cat: Omit<Category, 'id'>, options?: { silent?: boolean }): Promise<Category> => {
@@ -759,14 +1068,95 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toast.success('تم تسجيل الدين بنجاح');
   };
 
+  const addDebtPayment = async (id: string, amount: number, note?: string, accountId?: string) => {
+    const target = debts.find(d => d.id === id);
+    if (!target) return;
+    const currentRem = Number(target.remainingAmount ?? target.totalAmount ?? 0);
+    const safePay = Math.min(currentRem, Math.max(0, Number(amount) || 0));
+    if (safePay <= 0) return;
+
+    const paymentId = `dp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const today = new Date().toISOString().split('T')[0];
+    const nextRemaining = Number(Math.max(0, currentRem - safePay).toFixed(3));
+    const nextSettled = nextRemaining <= 0.0005;
+    const prevSnapshot = target;
+    const chosenAccId = accountId || target.accountId;
+
+    setDebts(prev =>
+      prev.map(d =>
+        d.id === id
+          ? {
+              ...d,
+              remainingAmount: nextRemaining,
+              isSettled: nextSettled,
+              payments: [
+                { id: paymentId, amount: safePay, date: today, note: note?.trim() || undefined },
+                ...(d.payments || []),
+              ],
+            }
+          : d
+      )
+    );
+
+    if (chosenAccId) {
+      const delta = target.direction === 'owed_to_me' ? safePay : -safePay;
+      setAccounts(prev =>
+        prev.map(a =>
+          a.id === chosenAccId
+            ? { ...a, balance: Number((a.balance + delta).toFixed(3)) }
+            : a
+        )
+      );
+    }
+
+    const msg = nextSettled
+      ? `تم سداد الدين بالكامل لـ «${target.personName}»`
+      : `تم تسجيل دفعة ${formatCurrency(safePay, currency)} لـ «${target.personName}»`;
+
+    showUndoToast(msg, () => {
+      setDebts(prev => prev.map(d => (d.id === id ? prevSnapshot : d)));
+      if (chosenAccId) {
+        const undoDelta = target.direction === 'owed_to_me' ? -safePay : safePay;
+        setAccounts(prev =>
+          prev.map(a =>
+            a.id === chosenAccId
+              ? { ...a, balance: Number((a.balance + undoDelta).toFixed(3)) }
+              : a
+          )
+        );
+      }
+      toast.success('تم التراجع عن الدفعة');
+    });
+  };
+
   const toggleDebtPaid = async (id: string) => {
-    setDebts(prev => prev.map(d => d.id === id ? { ...d, isSettled: !d.isSettled } : d));
+    setDebts(prev =>
+      prev.map(d => {
+        if (d.id !== id) return d;
+        const nextSettled = !d.isSettled;
+        return {
+          ...d,
+          isSettled: nextSettled,
+          remainingAmount: nextSettled
+            ? 0
+            : Number(d.totalAmount || d.remainingAmount || 0),
+        };
+      })
+    );
     toast.success('تم تحديث حالة الدين');
   };
 
   const deleteDebt = async (id: string) => {
+    const deleted = debts.find(d => d.id === id);
     setDebts(prev => prev.filter(d => d.id !== id));
-    toast.success('تم حذف الدين');
+    if (deleted) {
+      showUndoToast(`تم حذف سجل دين «${deleted.personName}»`, () => {
+        setDebts(prev => (prev.some(d => d.id === deleted.id) ? prev : [deleted, ...prev]));
+        toast.success('تمت استعادة سجل الدين');
+      });
+    } else {
+      toast.success('تم حذف الدين');
+    }
   };
 
   const addGamaeya = async (gamaeya: Omit<Gamaeya, 'id' | 'status'> & { status?: 'active' | 'completed' }) => {
@@ -845,10 +1235,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toast.success('تم حذف الجمعية');
   };
 
-  const addGoal = async (goal: Omit<Goal, 'id'>) => {
-    const newG: Goal = { ...goal, id: 'goal-' + Date.now() };
+  const addGoal = async (goal: Omit<Goal, 'id'>): Promise<Goal> => {
+    const newG: Goal = { ...goal, id: `goal-${Date.now()}-${Math.random().toString(36).slice(2, 5)}` };
     setGoals(prev => [...prev, newG]);
     toast.success('تمت إضافة الهدف بنجاح');
+    return newG;
   };
 
   const updateGoal = async (id: string, updates: Partial<Goal>) => {
@@ -896,7 +1287,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const payload = {
           expenses, income, categories, accounts, budgets, goals, debts,
           gamaeyaList, recurringExpenses, currency, dailyBudget,
-          rollingBudgetEnabled, theme, userName, firstDayOfMonth,
+          rollingBudgetEnabled, theme, accentColor, customAccentHex, darkTone, fontScale, density, userName, firstDayOfMonth,
           autoRoundUpSetting, activeChallenge,
         };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -932,6 +1323,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (typeof parsed.dailyBudget === 'number' && parsed.dailyBudget > 0) setDailyBudget(parsed.dailyBudget);
       if (typeof parsed.rollingBudgetEnabled === 'boolean') setRollingBudgetEnabled(parsed.rollingBudgetEnabled);
       if (parsed.theme === 'light' || parsed.theme === 'dark') setTheme(parsed.theme);
+      if (isAccentPresetId(parsed.accentColor)) setAccentColor(parsed.accentColor);
+      if (typeof parsed.customAccentHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.customAccentHex)) {
+        setCustomAccentHexState(parsed.customAccentHex);
+        safeStorage.setItem(THEME_STORAGE_KEYS.customHex, parsed.customAccentHex);
+      }
+      if (isDarkToneId(parsed.darkTone)) setDarkTone(parsed.darkTone);
+      if (isFontScaleId(parsed.fontScale)) setFontScale(parsed.fontScale);
+      if (isDensityId(parsed.density)) setDensity(parsed.density);
       toast.success('تم استيراد البيانات بنجاح');
     } catch {
       toast.error('ملف النسخة الاحتياطية غير صالح');
@@ -1030,6 +1429,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     completeOnboarding,
     theme,
     setTheme,
+    accentColor,
+    setAccentColor,
+    customAccentHex,
+    setCustomAccentHex,
+    darkTone,
+    setDarkTone,
+    fontScale,
+    setFontScale,
+    density,
+    setDensity,
+    resetAppearance,
     userName,
     setUserName,
     achievements,
@@ -1074,6 +1484,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     deleteAccount,
     transferAccount,
     addDebt,
+    addDebtPayment,
     toggleDebtPaid,
     deleteDebt,
     addGamaeya,
@@ -1101,7 +1512,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyTunisianFamilyTemplate
   }), [
     expenses, income, categories, accounts, budgets, goals, debts, gamaeyaList, recurringExpenses,
-    currency, setCurrency, hasCompletedOnboarding, completeOnboarding, theme, setTheme,
+    currency, setCurrency, hasCompletedOnboarding, completeOnboarding,
+    theme, setTheme, accentColor, setAccentColor, customAccentHex, setCustomAccentHex,
+    darkTone, setDarkTone, fontScale, setFontScale, density, setDensity, resetAppearance,
     userName, setUserName, achievements, bestStreak, autoRoundUpSetting, updateAutoRoundUpSetting,
     activeChallenge, updateActiveChallenge, offlineMode, toggleOfflineMode,
     isPinSet, isLocked, setAppPin, verifyAppPin, user, isAuthReady,

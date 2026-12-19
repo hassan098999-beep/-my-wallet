@@ -692,7 +692,6 @@ const Transactions = () => {
       } else {
         await deleteIncome(id);
       }
-      toast.success("تم حذف العملية بنجاح");
       setShowDeleteConfirm(null);
       hapticFeedback("success");
     } catch (error) {

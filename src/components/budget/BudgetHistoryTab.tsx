@@ -422,18 +422,15 @@ export const BudgetHistoryTab: React.FC<BudgetHistoryTabProps> = ({
     }
   };
 
-  // Delete transaction with confirm
+  // Delete transaction (AppContext handles 5-second undo toast)
   const handleDeleteTransaction = async (tx: any, type: 'expense' | 'income') => {
-    if (!window.confirm('هل أنت متأكد من رغبتك في حذف هذه العملية نهائياً؟')) return;
     hapticFeedback('medium');
-
     try {
       if (type === 'expense') {
         await deleteExpense(tx.id);
       } else {
         await deleteIncome(tx.id);
       }
-      toast.success('تم حذف العملية بنجاح.');
     } catch (err) {
       console.error(err);
       toast.error('تعذر حذف العملية.');

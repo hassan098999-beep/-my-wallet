@@ -4,30 +4,31 @@ import { addMonths, differenceInDays, format, startOfDay, subMonths } from 'date
 import { ar } from 'date-fns/locale';
 import { motion } from 'motion/react';
 import {
-  ChevronRight,
-  ChevronLeft,
-  Download,
-  ShoppingBag,
-  Home,
-  HeartPulse,
-  Car,
-  Coffee,
-  TrendingDown,
-  TrendingUp,
+  Activity,
   ArrowDownLeft,
+  ArrowLeft,
   ArrowUpRight,
+  BarChart3,
+  Car,
+  ChevronLeft,
+  ChevronRight,
+  Coffee,
+  Download,
+  HeartPulse,
+  Home,
+  Lightbulb,
   Plus,
   Receipt,
-  Target,
   Repeat,
-  HandCoins,
-  Lightbulb,
-  Activity,
   RotateCcw,
+  ShoppingBag,
+  Target,
+  TrendingDown,
+  TrendingUp,
 } from 'lucide-react';
 
 import { useAppContext } from '../store/AppContext';
-import { Category, Expense } from '../types';
+import { Category } from '../types';
 import {
   cn,
   formatCurrency,
@@ -41,7 +42,6 @@ import {
   CategoryBreakdownItem,
   getExpenseDate,
   getIncomeDate,
-  isSavingExpense,
   parseMonthKey,
 } from '../utils/monthlyAnalytics';
 import { calculateSmartFinancialHealth } from '../utils/smartFinancialHealth';
@@ -54,7 +54,7 @@ const STORAGE_MONTH_KEY = 'masarifi_monthly_report_month';
 
 type PillarId = 'food' | 'housing' | 'transport' | 'health' | 'lifestyle';
 
-interface SpendingPillar {
+interface PillarSummary {
   id: PillarId;
   title: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
@@ -63,16 +63,9 @@ interface SpendingPillar {
   spent: number;
   budgeted: number;
   sharePercent: number;
-  categories: CategoryBreakdownItem[];
 }
 
-const PILLAR_DEFS: {
-  id: PillarId;
-  title: string;
-  icon: React.ComponentType<{ size?: number; className?: string }>;
-  iconBgClass: string;
-  barClass: string;
-}[] = [
+const PILLAR_DEFS: Omit<PillarSummary, 'spent' | 'budgeted' | 'sharePercent'>[] = [
   {
     id: 'food',
     title: 'الغذاء والتموين',
@@ -112,32 +105,16 @@ const PILLAR_DEFS: {
 
 function classifyCategoryPillar(name: string): PillarId {
   const n = name.toLowerCase();
-  if (
-    /سكن|كراء|إيجار|ايجار|منزل|بيت|فاتور|فواتير|كهرباء|ماء|غاز|انترنت|أنترنات|إنترنت|اتصال|هاتف|housing|rent|bill|utilit|steg|sonede/.test(
-      n
-    )
-  ) {
+  if (/سكن|كراء|إيجار|ايجار|منزل|بيت|فاتور|فواتير|كهرباء|ماء|غاز|انترنت|أنترنات|إنترنت|اتصال|هاتف|housing|rent|bill|utilit|steg|sonede/.test(n)) {
     return 'housing';
   }
-  if (
-    /صحة|صحه|طبيب|تداوي|دواء|صيدلي|علاج|مستشفى|فحص|أسنان|اسنان|health|doctor|pharmacy|medical/.test(
-      n
-    )
-  ) {
+  if (/صحة|صحه|طبيب|تداوي|دواء|صيدلي|علاج|مستشفى|فحص|أسنان|اسنان|health|doctor|pharmacy|medical/.test(n)) {
     return 'health';
   }
-  if (
-    /نقل|مواصلات|سيار|وقود|بنزين|تاكسي|حافل|قطار|مترو|صيانة سيارة|transport|car|fuel|taxi|uber/.test(
-      n
-    )
-  ) {
+  if (/نقل|مواصلات|سيار|وقود|بنزين|تاكسي|حافل|قطار|مترو|صيانة سيارة|transport|car|fuel|taxi|uber/.test(n)) {
     return 'transport';
   }
-  if (
-    /قفة|سوق|تموين|بقال|خضار|غلال|فاكه|لحوم|لحم|مؤون|أكل|اكل|طعام|غذاء|سوبر|مغاز|مخبز|مرشي|grocery|food|market|supermarket/.test(
-      n
-    )
-  ) {
+  if (/قفة|سوق|تموين|بقال|خضار|غلال|فاكه|لحوم|لحم|مؤون|أكل|اكل|طعام|غذاء|سوبر|مغاز|مخبز|مرشي|grocery|food|market|supermarket/.test(n)) {
     return 'food';
   }
   return 'lifestyle';
@@ -168,10 +145,8 @@ export const MonthlyReport: React.FC = () => {
   );
 
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
-    const saved = safeStorage.getItem(STORAGE_MONTH_KEY);
-    return saved || currentMonthKey;
+    return safeStorage.getItem(STORAGE_MONTH_KEY) || currentMonthKey;
   });
-  const [txSort, setTxSort] = useState<'recent' | 'largest'>('recent');
   const [isExportOpen, setIsExportOpen] = useState(false);
 
   const updateMonth = (nextMonth: string) => {
@@ -192,7 +167,6 @@ export const MonthlyReport: React.FC = () => {
     () => getBudgetRange(selectedMonth, effectiveFirstDay),
     [selectedMonth, effectiveFirstDay]
   );
-
   const prevMonthKey = useMemo(
     () => format(subMonths(parseMonthKey(selectedMonth), 1), 'yyyy-MM'),
     [selectedMonth]
@@ -235,7 +209,6 @@ export const MonthlyReport: React.FC = () => {
     () => buildCategoryBreakdown(monthExpenses, categories, currentBudget),
     [monthExpenses, categories, currentBudget]
   );
-
   const prevBreakdown = useMemo(
     () => buildCategoryBreakdown(prevMonthExpenses, categories),
     [prevMonthExpenses, categories]
@@ -254,9 +227,9 @@ export const MonthlyReport: React.FC = () => {
   );
 
   const totalConsumption = breakdown.totalConsumption;
-  const netSavings = totalIncome - totalConsumption;
+  const netBalance = totalIncome - totalConsumption;
   const savingsRate =
-    totalIncome > 0 ? Math.round((netSavings / totalIncome) * 100) : null;
+    totalIncome > 0 ? Math.round((netBalance / totalIncome) * 100) : null;
 
   const expenseChangePct = useMemo(() => {
     if (prevBreakdown.totalConsumption <= 0 || totalConsumption <= 0) return null;
@@ -264,26 +237,6 @@ export const MonthlyReport: React.FC = () => {
       ((totalConsumption - prevBreakdown.totalConsumption) / prevBreakdown.totalConsumption) * 100
     );
   }, [totalConsumption, prevBreakdown.totalConsumption]);
-
-  const budgetLimit = useMemo(() => {
-    if (!currentBudget) return 0;
-    if (typeof currentBudget.totalLimit === 'number' && currentBudget.totalLimit > 0) {
-      return currentBudget.totalLimit;
-    }
-    if (typeof currentBudget.amount === 'number' && currentBudget.amount > 0) {
-      return currentBudget.amount;
-    }
-    if (currentBudget.categoryBudgets) {
-      return Object.values(currentBudget.categoryBudgets).reduce(
-        (sum, v) => sum + (Number(v) || 0),
-        0
-      );
-    }
-    return 0;
-  }, [currentBudget]);
-
-  const budgetUsagePct =
-    budgetLimit > 0 ? Math.round((totalConsumption / budgetLimit) * 100) : null;
 
   const elapsedDays = useMemo(() => {
     const totalDays = Math.max(1, differenceInDays(monthEnd, monthStart) + 1);
@@ -295,7 +248,6 @@ export const MonthlyReport: React.FC = () => {
 
   const dailyAverage = totalConsumption / elapsedDays;
 
-  // Smart Financial Health report for the selected month
   const healthReport = useMemo(
     () =>
       calculateSmartFinancialHealth({
@@ -330,21 +282,17 @@ export const MonthlyReport: React.FC = () => {
     ]
   );
 
-  // Neutral grouped living pillars (only active groups rendered)
-  const activePillars = useMemo<SpendingPillar[]>(() => {
-    const grouped = new Map<PillarId, CategoryBreakdownItem[]>();
+  const activePillars = useMemo<PillarSummary[]>(() => {
+    const spentByPillar = new Map<PillarId, number>();
     const budgetByPillar = new Map<PillarId, number>();
-
     for (const def of PILLAR_DEFS) {
-      grouped.set(def.id, []);
+      spentByPillar.set(def.id, 0);
       budgetByPillar.set(def.id, 0);
     }
-
     for (const item of breakdown.items) {
       const pid = classifyCategoryPillar(item.name);
-      grouped.get(pid)!.push(item);
+      spentByPillar.set(pid, (spentByPillar.get(pid) || 0) + item.value);
     }
-
     if (currentBudget?.categoryBudgets) {
       for (const [catId, rawLim] of Object.entries(currentBudget.categoryBudgets)) {
         const lim = Number(rawLim) || 0;
@@ -357,71 +305,46 @@ export const MonthlyReport: React.FC = () => {
     }
 
     return PILLAR_DEFS.map((def) => {
-      const items = (grouped.get(def.id) || []).sort((a, b) => b.value - a.value);
-      const spent = items.reduce((sum, it) => sum + it.value, 0);
+      const spent = spentByPillar.get(def.id) || 0;
       const budgeted = budgetByPillar.get(def.id) || 0;
       const sharePercent =
         totalConsumption > 0 ? Math.round((spent / totalConsumption) * 100) : 0;
-      return {
-        ...def,
-        spent,
-        budgeted,
-        sharePercent,
-        categories: items,
-      };
+      return { ...def, spent, budgeted, sharePercent };
     })
       .filter((p) => p.spent > 0 || p.budgeted > 0)
       .sort((a, b) => b.spent - a.spent);
   }, [breakdown.items, currentBudget, categoryMap, totalConsumption]);
 
-  // Consumption transactions in selected month
-  const consumptionTransactions = useMemo<Expense[]>(() => {
-    const list = monthExpenses.filter(
-      (e) => !e.isTransfer && !isSavingExpense(e, categoryMap) && (Number(e.amount) || 0) > 0
-    );
-    if (txSort === 'largest') {
-      return [...list].sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0)).slice(0, 5);
-    }
-    return [...list]
-      .sort((a, b) => getExpenseDate(b).getTime() - getExpenseDate(a).getTime())
-      .slice(0, 5);
-  }, [monthExpenses, categoryMap, txSort]);
+  const topCategories = useMemo<CategoryBreakdownItem[]>(
+    () => [...breakdown.items].sort((a, b) => b.value - a.value).slice(0, 4),
+    [breakdown.items]
+  );
 
-  // 50/30/20 proportions
-  const { need, want, saving } = breakdown.byType;
-  const typeTotal = need + want + saving;
-  const needPct = typeTotal > 0 ? Math.round((need / typeTotal) * 100) : 0;
-  const wantPct = typeTotal > 0 ? Math.round((want / typeTotal) * 100) : 0;
-  const savingPct = typeTotal > 0 ? Math.max(0, 100 - needPct - wantPct) : 0;
-
-  // Active savings goals (up to 3)
-  const visibleGoals = useMemo(
-    () =>
-      goals
-        .filter((g) => (Number(g.targetAmount) || 0) > 0)
-        .sort((a, b) => {
-          const pctA = (a.currentAmount || 0) / a.targetAmount;
-          const pctB = (b.currentAmount || 0) / b.targetAmount;
-          if (pctA >= 1 && pctB < 1) return 1;
-          if (pctB >= 1 && pctA < 1) return -1;
-          return pctB - pctA;
-        })
-        .slice(0, 3),
+  const totalGoalsSaved = useMemo(
+    () => goals.reduce((sum, g) => sum + (Number(g.currentAmount) || 0), 0),
     [goals]
   );
+  const totalGoalsTarget = useMemo(
+    () => goals.reduce((sum, g) => sum + (Number(g.targetAmount) || 0), 0),
+    [goals]
+  );
+  const goalsPct =
+    totalGoalsTarget > 0 ? Math.min(100, Math.round((totalGoalsSaved / totalGoalsTarget) * 100)) : 0;
 
   const formattedMonthLabel = useMemo(
     () => format(parseMonthKey(selectedMonth), 'MMMM yyyy', { locale: ar }),
     [selectedMonth]
   );
-
   const rangeLabel = useMemo(
     () =>
       `${format(monthStart, 'd MMM', { locale: ar })} – ${format(monthEnd, 'd MMM', { locale: ar })}`,
     [monthStart, monthEnd]
   );
 
-  const hasAnyData = totalIncome > 0 || totalConsumption > 0 || activePillars.length > 0;
+  const hasAnyData = totalIncome > 0 || totalConsumption > 0 || topCategories.length > 0;
+  const topCategory = topCategories[0];
+  const totalCommitments =
+    (healthReport.metrics.monthlyCommitments || 0) + (healthReport.metrics.totalDebtOwed || 0);
   const topTip = healthReport.instantTips[0];
 
   const handleOpenAddExpense = () => {
@@ -430,24 +353,18 @@ export const MonthlyReport: React.FC = () => {
     setIsAddModalOpen(true);
   };
 
-  const handleEditExpense = (exp: Expense) => {
-    hapticFeedback('light');
-    setEditingExpense(exp);
-    setIsAddModalOpen(true);
-  };
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, ease: 'easeOut' }}
-      className="space-y-5 pb-24 w-full max-w-7xl mx-auto font-tajawal text-right"
+      transition={{ duration: 0.2, ease: 'easeOut' }}
+      className="space-y-4 pb-24 w-full max-w-5xl mx-auto font-tajawal text-right"
       dir="rtl"
     >
-      {/* Header & Controls */}
+      {/* Compact Header with Month Switcher & Export */}
       <PageHeader
-        title="التقرير الشهري"
-        subtitle={`${formattedMonthLabel} (${rangeLabel}) • ملخص مبسّط للدخل والمصاريف وأهم المحاور`}
+        title="ملخص الشهر"
+        subtitle={`${formattedMonthLabel} • ${rangeLabel}`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-1 rounded-2xl">
@@ -455,19 +372,17 @@ export const MonthlyReport: React.FC = () => {
                 type="button"
                 onClick={() => shiftMonth(-1)}
                 aria-label="الشهر السابق"
-                title="الشهر السابق"
                 className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <ChevronRight size={17} />
               </button>
-              <span className="px-2.5 text-xs font-extrabold text-slate-800 dark:text-white min-w-[108px] text-center">
+              <span className="px-2 text-xs font-extrabold text-slate-800 dark:text-white min-w-[96px] text-center">
                 {formattedMonthLabel}
               </span>
               <button
                 type="button"
                 onClick={() => shiftMonth(1)}
                 aria-label="الشهر التالي"
-                title="الشهر التالي"
                 className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <ChevronLeft size={17} />
@@ -491,533 +406,367 @@ export const MonthlyReport: React.FC = () => {
                 hapticFeedback('light');
                 setIsExportOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-4 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-xs shadow-emerald-600/20 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white text-xs font-extrabold transition-colors cursor-pointer"
             >
-              <Download size={15} />
-              <span>تصدير التقرير</span>
+              <Download size={14} />
+              <span>تصدير</span>
             </button>
           </div>
         }
       />
 
-      {/* 1. Unified Monthly Snapshot Card */}
-      <section className="rounded-3xl bg-gradient-to-bl from-slate-900 via-slate-900 to-emerald-950 text-white p-5 sm:p-6 border border-slate-800/90 shadow-lg shadow-slate-900/10 dark:shadow-black/30 space-y-5 relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-20 -left-20 w-60 h-60 rounded-full bg-emerald-500/12 blur-3xl"
-        />
-
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="text-sm font-black text-white">ملخص {formattedMonthLabel}</span>
-            {expenseChangePct !== null && (
-              <span
-                className={cn(
-                  'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border',
-                  expenseChangePct <= 0
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
-                    : 'bg-rose-500/15 text-rose-300 border-rose-400/25'
-                )}
-              >
-                {expenseChangePct <= 0 ? <TrendingDown size={12} /> : <TrendingUp size={12} />}
-                <span>
-                  {expenseChangePct === 0
-                    ? 'نفس مستوى الشهر السابق'
-                    : expenseChangePct < 0
-                    ? `أقل بـ ${Math.abs(expenseChangePct)}% عن الشهر السابق`
-                    : `أعلى بـ ${expenseChangePct}% عن الشهر السابق`}
-                </span>
-              </span>
-            )}
-          </div>
-
-          <Link
-            to="/financial-health"
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-white/[0.07] hover:bg-white/[0.13] border border-white/10 text-xs font-extrabold text-white transition-colors"
-          >
-            <Activity size={14} className="text-emerald-300" />
-            <span>الصحة المالية:</span>
-            <span className="font-mono tabular-nums text-emerald-300" dir="ltr">
-              {healthReport.score}/100
-            </span>
-            <span className="text-[11px] text-slate-300 font-bold">
-              ({healthReport.gradeMeta.grade})
-            </span>
-            <ChevronLeft size={13} className="text-slate-400" />
-          </Link>
-        </div>
-
-        <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <Link
-            to="/income"
-            className="rounded-2xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 p-3.5 transition-colors"
-          >
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
-              <span>إجمالي الدخل</span>
-              <ArrowDownLeft size={14} className="text-emerald-400" />
-            </div>
-            <p className="mt-1.5 text-base sm:text-lg font-black font-mono tabular-nums text-emerald-300 truncate" dir="ltr">
-              {formatCurrency(totalIncome, currency)}
-            </p>
-          </Link>
-
-          <Link
-            to="/transactions"
-            className="rounded-2xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 p-3.5 transition-colors"
-          >
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
-              <span>إجمالي المصاريف</span>
-              <ArrowUpRight size={14} className="text-rose-400" />
-            </div>
-            <p className="mt-1.5 text-base sm:text-lg font-black font-mono tabular-nums text-rose-300 truncate" dir="ltr">
-              {formatCurrency(totalConsumption, currency)}
-            </p>
-          </Link>
-
-          <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-3.5">
-            <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-slate-300">
-              <span>الصافي الشهري</span>
-              {savingsRate !== null && (
-                <span className="font-mono tabular-nums text-[10px] text-slate-300" dir="ltr">
-                  {savingsRate}%
-                </span>
-              )}
-            </div>
-            <p
-              className={cn(
-                'mt-1.5 text-base sm:text-lg font-black font-mono tabular-nums truncate',
-                netSavings >= 0 ? 'text-white' : 'text-rose-300'
-              )}
-              dir="ltr"
-            >
-              {`${netSavings > 0 ? '+' : ''}${formatCurrency(netSavings, currency)}`}
-            </p>
-          </div>
-
-          <Link
-            to="/budget"
-            className="rounded-2xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 p-3.5 transition-colors"
-          >
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
-              <span>{budgetUsagePct !== null ? 'استهلاك الميزانية' : 'المعدل اليومي'}</span>
-              <ChevronLeft size={13} className="text-slate-400" />
-            </div>
-            {budgetUsagePct !== null ? (
-              <div className="mt-1.5 flex items-baseline gap-2">
-                <span
-                  className={cn(
-                    'text-base sm:text-lg font-black font-mono tabular-nums',
-                    budgetUsagePct > 100
-                      ? 'text-rose-300'
-                      : budgetUsagePct >= 80
-                      ? 'text-amber-300'
-                      : 'text-emerald-300'
-                  )}
-                  dir="ltr"
-                >
-                  {budgetUsagePct}%
-                </span>
-                <span className="text-[10px] font-bold text-slate-400 font-mono truncate" dir="ltr">
-                  / {formatCurrency(budgetLimit, currency)}
-                </span>
-              </div>
-            ) : (
-              <p className="mt-1.5 text-base sm:text-lg font-black font-mono tabular-nums text-white truncate" dir="ltr">
-                {formatCurrency(dailyAverage, currency)}
-              </p>
-            )}
-          </Link>
-        </div>
-
-        {typeTotal > 0 && (
-          <div className="relative z-10 space-y-2 pt-1 border-t border-white/10">
-            <div className="h-2 w-full rounded-full overflow-hidden flex bg-white/10 gap-0.5">
-              {needPct > 0 && <div className="bg-emerald-400 h-full" style={{ width: `${needPct}%` }} />}
-              {wantPct > 0 && <div className="bg-amber-400 h-full" style={{ width: `${wantPct}%` }} />}
-              {savingPct > 0 && <div className="bg-sky-400 h-full" style={{ width: `${savingPct}%` }} />}
-            </div>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] font-bold text-slate-300">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                ضروريات {needPct}%
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
-                كماليات {wantPct}%
-              </span>
-              {savingPct > 0 && (
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-sky-400" />
-                  ادخار {savingPct}%
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-      </section>
-
       {!hasAnyData ? (
-        <section className="card rounded-3xl py-12 px-6 flex flex-col items-center justify-center text-center">
-          <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mb-3">
-            <Receipt size={22} />
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/70 dark:border-slate-800 p-8 sm:p-10 text-center space-y-3">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center">
+            <Receipt size={26} />
           </div>
-          <h2 className="text-base font-black text-slate-900 dark:text-white">
-            لا توجد بيانات مسجلة لشهر {formattedMonthLabel}
-          </h2>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1 max-w-sm leading-relaxed">
-            ابدأ بتسجيل دخلك أو مصاريفك لهذا الشهر، أو انتقل لشهر آخر من الأعلى لعرض تقريره الكامل.
+          <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+            لا توجد عمليات مسجلة في {formattedMonthLabel}
+          </h3>
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+            أضف أول مصروف أو دخل لهذا الشهر ليظهر ملخصك المالي هنا فوراً.
           </p>
-          <div className="flex items-center gap-2.5 mt-5">
-            <button
-              type="button"
-              onClick={handleOpenAddExpense}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition-colors cursor-pointer"
-            >
-              <Plus size={15} />
-              <span>إضافة مصروف</span>
-            </button>
-            <Link
-              to="/income"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold hover:border-emerald-400/60 transition-colors"
-            >
-              <span>تسجيل دخل</span>
-            </Link>
-          </div>
-        </section>
+          <button
+            type="button"
+            onClick={handleOpenAddExpense}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold transition-colors cursor-pointer"
+          >
+            <Plus size={16} />
+            <span>إضافة مصروف</span>
+          </button>
+        </div>
       ) : (
         <>
-          {/* 2. Active Spending Pillars */}
-          {activePillars.length > 0 && (
-            <section className="space-y-3" aria-label="محاور الصرف الرئيسية">
-              <div className="flex items-center justify-between gap-2 px-1">
-                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                  أهم محاور الصرف
+          {/* Hero Digest Card */}
+          <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                  صافي الشهر (الدخل − المصاريف)
+                </p>
+                <div
+                  dir="ltr"
+                  className={cn(
+                    'mt-1 text-2xl sm:text-3xl font-black font-mono tabular-nums',
+                    netBalance >= 0
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  )}
+                >
+                  {netBalance >= 0 ? '+' : ''}
+                  {formatCurrency(netBalance, currency)}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {savingsRate !== null && (
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold',
+                      savingsRate >= 0
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                    )}
+                  >
+                    نسبة الادخار: <span dir="ltr" className="font-mono tabular-nums">{savingsRate}%</span>
+                  </span>
+                )}
+                {expenseChangePct !== null && (
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold',
+                      expenseChangePct <= 0
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                    )}
+                  >
+                    {expenseChangePct <= 0 ? (
+                      <TrendingDown size={13} />
+                    ) : (
+                      <TrendingUp size={13} />
+                    )}
+                    <span dir="ltr" className="font-mono tabular-nums">
+                      {expenseChangePct > 0 ? '+' : ''}
+                      {expenseChangePct}%
+                    </span>
+                    <span>عن السابق</span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <div className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-900/50 p-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                  <ArrowDownLeft size={14} />
+                  <span>الدخل</span>
+                </div>
+                <p
+                  dir="ltr"
+                  className="mt-1 text-sm sm:text-base font-black font-mono tabular-nums text-emerald-900 dark:text-emerald-200 truncate"
+                >
+                  {formatCurrency(totalIncome, currency)}
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/60 dark:border-rose-900/50 p-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                  <ArrowUpRight size={14} />
+                  <span>المصروف</span>
+                </div>
+                <p
+                  dir="ltr"
+                  className="mt-1 text-sm sm:text-base font-black font-mono tabular-nums text-rose-900 dark:text-rose-200 truncate"
+                >
+                  {formatCurrency(totalConsumption, currency)}
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 p-3">
+                <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                  المعدل اليومي
+                </div>
+                <p
+                  dir="ltr"
+                  className="mt-1 text-sm sm:text-base font-black font-mono tabular-nums text-slate-900 dark:text-white truncate"
+                >
+                  {formatCurrency(dailyAverage, currency)}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* 4-Card Snapshot Grid */}
+          <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 p-3.5 flex flex-col justify-between gap-1.5">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                أكبر فئة إنفاق
+              </span>
+              {topCategory ? (
+                <>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-white"
+                      style={{ backgroundColor: topCategory.color || '#10b981' }}
+                    >
+                      <DynamicIcon name={topCategory.icon} size={14} />
+                    </span>
+                    <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                      {topCategory.name}
+                    </span>
+                  </div>
+                  <p dir="ltr" className="text-xs font-mono font-bold tabular-nums text-slate-600 dark:text-slate-300">
+                    {formatCurrency(topCategory.value, currency)} ({topCategory.percent}%)
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-slate-400">لا توجد مصاريف</p>
+              )}
+            </div>
+
+            <Link
+              to="/recurring"
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 p-3.5 flex flex-col justify-between gap-1.5 transition-colors"
+            >
+              <div className="flex items-center justify-between text-indigo-600 dark:text-indigo-400">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  الالتزامات والديون
+                </span>
+                <Repeat size={14} />
+              </div>
+              <p dir="ltr" className="text-sm sm:text-base font-black font-mono tabular-nums text-slate-900 dark:text-white">
+                {formatCurrency(totalCommitments, currency)}
+              </p>
+              <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 inline-flex items-center gap-1">
+                <span>إدارة الفواتير</span>
+                <ArrowLeft size={12} />
+              </span>
+            </Link>
+
+            <Link
+              to="/savings"
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700 p-3.5 flex flex-col justify-between gap-1.5 transition-colors"
+            >
+              <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  أهداف الادخار
+                </span>
+                <Target size={14} />
+              </div>
+              <p dir="ltr" className="text-sm sm:text-base font-black font-mono tabular-nums text-slate-900 dark:text-white">
+                {formatCurrency(totalGoalsSaved, currency)}
+              </p>
+              <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
+                <span>تقدم {goalsPct}%</span>
+                <ArrowLeft size={12} />
+              </span>
+            </Link>
+
+            <Link
+              to="/financial-health"
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 hover:border-sky-300 dark:hover:border-sky-700 p-3.5 flex flex-col justify-between gap-1.5 transition-colors"
+            >
+              <div className="flex items-center justify-between text-sky-600 dark:text-sky-400">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  الصحة المالية
+                </span>
+                <Activity size={14} />
+              </div>
+              <p dir="ltr" className="text-sm sm:text-base font-black font-mono tabular-nums text-slate-900 dark:text-white">
+                {healthReport.score}/100 ({healthReport.gradeMeta.grade})
+              </p>
+              <span className="text-[11px] font-bold text-sky-600 dark:text-sky-400 inline-flex items-center gap-1">
+                <span>فتح التقييم</span>
+                <ArrowLeft size={12} />
+              </span>
+            </Link>
+          </section>
+
+          {/* Compact Breakdown: Pillars + Top Categories */}
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Spending Pillars */}
+            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-black text-slate-900 dark:text-white">
+                  توزيع المصاريف حسب المحور
                 </h2>
                 <Link
                   to="/analytics"
-                  className="inline-flex items-center gap-0.5 text-xs font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline"
+                  className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
                 >
-                  <span>تحليل تفصيلي</span>
-                  <ChevronLeft size={14} />
+                  <BarChart3 size={13} />
+                  <span>تحليلات أعمق</span>
                 </Link>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {activePillars.map((pillar) => {
-                  const Icon = pillar.icon;
-                  const hasBudget = pillar.budgeted > 0;
-                  const capPct = hasBudget
-                    ? Math.round((pillar.spent / pillar.budgeted) * 100)
-                    : 0;
-                  const barWidth = hasBudget
-                    ? Math.min(100, capPct)
-                    : Math.min(100, pillar.sharePercent);
-                  const isOver = hasBudget && pillar.spent > pillar.budgeted;
-                  const isWarn = hasBudget && !isOver && capPct >= 80;
-
-                  return (
-                    <div key={pillar.id} className="card rounded-3xl flex flex-col justify-between gap-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className={cn(
-                              'w-9 h-9 rounded-2xl flex items-center justify-center shrink-0',
-                              pillar.iconBgClass
-                            )}
-                          >
-                            <Icon size={18} />
-                          </span>
-                          <div className="min-w-0">
-                            <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
-                              {pillar.title}
-                            </h3>
-                            <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500">
-                              {hasBudget
-                                ? `${capPct}% من سقف ${formatCurrency(pillar.budgeted, currency)}`
-                                : `${pillar.sharePercent}% من المصاريف`}
-                            </p>
-                          </div>
-                        </div>
-
-                        <span
-                          className="text-sm font-black font-mono tabular-nums text-slate-900 dark:text-white shrink-0"
-                          dir="ltr"
-                        >
-                          {formatCurrency(pillar.spent, currency)}
-                        </span>
-                      </div>
-
-                      <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                        <div
-                          className={cn(
-                            'h-full rounded-full transition-all duration-500',
-                            isOver ? 'bg-rose-500' : isWarn ? 'bg-amber-500' : pillar.barClass
-                          )}
-                          style={{ width: `${barWidth}%` }}
-                        />
-                      </div>
-
-                      {pillar.categories.length > 0 && (
-                        <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
-                          {pillar.categories.slice(0, 3).map((cat) => (
-                            <div
-                              key={cat.id}
-                              className="flex items-center justify-between gap-2 text-[11px]"
-                            >
-                              <span className="inline-flex items-center gap-1.5 font-bold text-slate-600 dark:text-slate-300 truncate">
-                                <span
-                                  className="w-2 h-2 rounded-full shrink-0"
-                                  style={{ backgroundColor: cat.color }}
-                                />
-                                <span className="truncate">{cat.name}</span>
-                              </span>
-                              <span
-                                className="font-mono tabular-nums font-extrabold text-slate-800 dark:text-slate-200 shrink-0"
-                                dir="ltr"
-                              >
-                                {formatCurrency(cat.value, currency)}
-                              </span>
-                            </div>
-                          ))}
-                          {pillar.categories.length > 3 && (
-                            <p className="text-[10px] font-bold text-slate-400">
-                              +{pillar.categories.length - 3} فئات أخرى
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {/* 3. Transactions Highlight + Goals & Commitments */}
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5">
-            {/* Key Transactions */}
-            <div className="lg:col-span-7 card rounded-3xl flex flex-col gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                  أبرز مصاريف الشهر
-                </h2>
-                <div className="flex items-center gap-2">
-                  <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70">
-                    <button
-                      type="button"
-                      onClick={() => setTxSort('recent')}
-                      className={cn(
-                        'px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer',
-                        txSort === 'recent'
-                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                      )}
-                    >
-                      الأحدث
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTxSort('largest')}
-                      className={cn(
-                        'px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer',
-                        txSort === 'largest'
-                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                      )}
-                    >
-                      الأكبر
-                    </button>
-                  </div>
-
-                  <Link
-                    to="/transactions"
-                    className="inline-flex items-center gap-0.5 text-xs font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline whitespace-nowrap"
-                  >
-                    <span>عرض الكل</span>
-                    <ChevronLeft size={14} />
-                  </Link>
-                </div>
-              </div>
-
-              {consumptionTransactions.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4 rounded-2xl bg-slate-50/80 dark:bg-slate-800/40">
-                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                    لا توجد مصاريف استهلاكية مسجلة في هذا الشهر.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleOpenAddExpense}
-                    className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition-colors cursor-pointer"
-                  >
-                    <Plus size={14} />
-                    <span>إضافة مصروف</span>
-                  </button>
-                </div>
+              {activePillars.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4 text-center">
+                  لا توجد مصاريف مصنفة لهذا الشهر.
+                </p>
               ) : (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {consumptionTransactions.map((exp) => {
-                    const cat = categoryMap.get(exp.categoryId);
-                    const title = exp.note?.trim() || exp.subcategoryId?.trim() || cat?.name || 'مصروف';
-                    const color = cat?.color || '#64748b';
+                <div className="space-y-3">
+                  {activePillars.map((pillar) => {
+                    const Icon = pillar.icon;
+                    const progressPct =
+                      pillar.budgeted > 0
+                        ? Math.min(100, Math.round((pillar.spent / pillar.budgeted) * 100))
+                        : Math.min(100, pillar.sharePercent);
+                    const isOverBudget = pillar.budgeted > 0 && pillar.spent > pillar.budgeted;
                     return (
-                      <button
-                        key={exp.id}
-                        type="button"
-                        onClick={() => handleEditExpense(exp)}
-                        className="w-full flex items-center justify-between gap-3 py-3 px-2 -mx-2 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-right cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span
-                            className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
-                            style={{ backgroundColor: `${color}18`, color }}
-                          >
-                            <DynamicIcon name={cat?.icon || 'Tag'} size={17} animate={false} />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                              {title}
-                            </p>
-                            <p className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 truncate mt-0.5">
-                              {cat?.name || 'غير مصنّف'} •{' '}
-                              {format(getExpenseDate(exp), 'd MMM', { locale: ar })}
-                            </p>
+                      <div key={pillar.id} className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={cn(
+                                'w-8 h-8 rounded-xl flex items-center justify-center shrink-0',
+                                pillar.iconBgClass
+                              )}
+                            >
+                              <Icon size={15} />
+                            </span>
+                            <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                              {pillar.title}
+                            </span>
+                          </div>
+                          <div className="text-left shrink-0">
+                            <span
+                              dir="ltr"
+                              className={cn(
+                                'text-xs sm:text-sm font-black font-mono tabular-nums',
+                                isOverBudget
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : 'text-slate-900 dark:text-white'
+                              )}
+                            >
+                              {formatCurrency(pillar.spent, currency)}
+                            </span>
+                            <span className="mr-1.5 text-[11px] font-bold text-slate-400">
+                              {pillar.budgeted > 0
+                                ? `/ ${formatCurrency(pillar.budgeted, currency)}`
+                                : `(${pillar.sharePercent}%)`}
+                            </span>
                           </div>
                         </div>
-                        <span
-                          className="text-xs sm:text-sm font-black font-mono tabular-nums text-rose-600 dark:text-rose-400 shrink-0"
-                          dir="ltr"
-                        >
-                          -{formatCurrency(exp.amount, currency)}
-                        </span>
-                      </button>
+                        <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className={cn(
+                              'h-full rounded-full transition-all duration-300',
+                              isOverBudget ? 'bg-rose-500' : pillar.barClass
+                            )}
+                            style={{ width: `${progressPct}%` }}
+                          />
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
               )}
             </div>
 
-            {/* Goals & Commitments */}
-            <div className="lg:col-span-5 flex flex-col gap-4">
-              <div className="card rounded-3xl space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                      <Target size={16} />
-                    </span>
-                    <h2 className="text-sm font-black text-slate-900 dark:text-white">
-                      أهداف الادخار
-                    </h2>
-                  </div>
+            {/* Top 4 Categories + Smart Tip */}
+            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-black text-slate-900 dark:text-white">
+                    أعلى 4 فئات إنفاق
+                  </h2>
                   <Link
-                    to="/savings"
-                    className="inline-flex items-center gap-0.5 text-xs font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline"
+                    to="/transactions"
+                    className="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 inline-flex items-center gap-1"
                   >
-                    <span>إدارة</span>
-                    <ChevronLeft size={14} />
+                    <span>كل العمليات</span>
+                    <ArrowLeft size={13} />
                   </Link>
                 </div>
 
-                {visibleGoals.length === 0 ? (
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 py-2">
-                    لا توجد أهداف ادخار نشطة حالياً. يمكنك إضافة هدف مثل صندوق الطوارئ من صفحة الادخار.
+                {topCategories.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-4 text-center">
+                    لا توجد فئات نشطة بعد.
                   </p>
                 ) : (
-                  <div className="space-y-3">
-                    {visibleGoals.map((goal) => {
-                      const pct = Math.min(
-                        100,
-                        Math.round(((goal.currentAmount || 0) / goal.targetAmount) * 100)
-                      );
-                      return (
-                        <div key={goal.id} className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-extrabold text-slate-800 dark:text-slate-100 truncate">
-                              {goal.name}
-                            </span>
-                            <span className="font-mono tabular-nums font-bold text-slate-500 dark:text-slate-400 shrink-0" dir="ltr">
-                              {pct}%
-                            </span>
-                          </div>
-                          <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-amber-500 transition-all duration-500"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
-                            <span className="font-mono tabular-nums" dir="ltr">
-                              {formatCurrency(goal.currentAmount || 0, currency)}
-                            </span>
-                            <span className="font-mono tabular-nums" dir="ltr">
-                              {formatCurrency(goal.targetAmount, currency)}
-                            </span>
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {topCategories.map((cat) => (
+                      <div key={cat.id} className="py-2.5 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white"
+                            style={{ backgroundColor: cat.color || '#64748b' }}
+                          >
+                            <DynamicIcon name={cat.icon} size={15} />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                              {cat.name}
+                            </p>
+                            <p className="text-[11px] text-slate-400">
+                              {cat.count} عملية • {cat.percent}%
+                            </p>
                           </div>
                         </div>
-                      );
-                    })}
+                        <span
+                          dir="ltr"
+                          className="text-xs sm:text-sm font-black font-mono tabular-nums text-slate-900 dark:text-white shrink-0"
+                        >
+                          {formatCurrency(cat.value, currency)}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
 
-              {(healthReport.metrics.monthlyCommitments > 0 ||
-                healthReport.metrics.totalDebtOwed > 0) && (
-                <div className="card rounded-3xl p-4 space-y-2">
-                  {healthReport.metrics.monthlyCommitments > 0 && (
-                    <Link
-                      to="/recurring"
-                      className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-xs"
-                    >
-                      <span className="inline-flex items-center gap-2 font-extrabold text-slate-800 dark:text-slate-100">
-                        <Repeat size={14} className="text-indigo-600 dark:text-indigo-400" />
-                        <span>الالتزامات الشهرية</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-black text-slate-800 dark:text-slate-100">
-                        <span className="font-mono tabular-nums" dir="ltr">
-                          {formatCurrency(healthReport.metrics.monthlyCommitments, currency)}
-                        </span>
-                        <ChevronLeft size={13} className="text-slate-400" />
-                      </span>
-                    </Link>
-                  )}
-
-                  {healthReport.metrics.totalDebtOwed > 0 && (
-                    <Link
-                      to="/debts"
-                      className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-xs"
-                    >
-                      <span className="inline-flex items-center gap-2 font-extrabold text-slate-800 dark:text-slate-100">
-                        <HandCoins size={14} className="text-rose-600 dark:text-rose-400" />
-                        <span>ديون مستحقة عليك</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-black text-rose-600 dark:text-rose-400">
-                        <span className="font-mono tabular-nums" dir="ltr">
-                          {formatCurrency(healthReport.metrics.totalDebtOwed, currency)}
-                        </span>
-                        <ChevronLeft size={13} className="text-slate-400" />
-                      </span>
-                    </Link>
-                  )}
-                </div>
-              )}
-
               {topTip && (
-                <Link
-                  to="/financial-health"
-                  className="card-interactive rounded-3xl p-4 flex items-start gap-3 bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/70 dark:border-emerald-900/50"
-                >
-                  <span className="w-9 h-9 rounded-2xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                    <Lightbulb size={17} />
-                  </span>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <span className="block text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
-                      ملاحظة ذكية لهذا الشهر
-                    </span>
-                    <p className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug">
+                <div className="rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/60 p-3 flex items-start gap-2.5">
+                  <Lightbulb size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-amber-900 dark:text-amber-200">
                       {topTip.title}
                     </p>
+                    <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 mt-0.5 leading-relaxed">
+                      {topTip.description}
+                    </p>
                   </div>
-                  <ChevronLeft size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-1" />
-                </Link>
+                </div>
               )}
             </div>
           </section>

@@ -6,7 +6,7 @@ import { ar } from 'date-fns/locale';
 import { 
   Clock, Pencil, Trash, Calendar, AlertCircle, RefreshCcw, 
   CheckCircle2, Zap, Droplets, Home, Baby, Wifi, ShieldAlert,
-  ArrowRight, CreditCard, Wallet, Sparkles, AlertTriangle
+  ArrowRight, CreditCard, Wallet, Sparkles, AlertTriangle, Loader2
 } from 'lucide-react';
 import { RecurringExpense, Category, RecurringInterval } from '../../types';
 import { cn, formatCurrency, hapticFeedback } from '../../utils';
@@ -46,10 +46,26 @@ const RecurringExpensesList: React.FC<RecurringExpensesListProps> = ({
 }) => {
   const { payRecurringExpenseNow, accounts } = useAppContext();
   
-  // Payment modal state
+  // Payment modal & 1-tap state
   const [payingExpense, setPayingExpense] = useState<RecurringExpense | null>(null);
   const [selectedAccountId, setSelectedAccountId] = useState<string>(accounts[0]?.id || 'cash');
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [oneTapPayingId, setOneTapPayingId] = useState<string | null>(null);
+
+  const handleQuickOneTapPay = async (expense: RecurringExpense) => {
+    if (oneTapPayingId) return;
+    const defaultAccountId =
+      accounts.find(a => a.id === expense.accountId)?.id || accounts[0]?.id || 'cash';
+    setOneTapPayingId(expense.id);
+    hapticFeedback('success');
+    try {
+      await payRecurringExpenseNow(expense.id, defaultAccountId);
+    } catch {
+      toast.error('تعذر إتمام الدفع');
+    } finally {
+      setOneTapPayingId(null);
+    }
+  };
 
   const handleOpenPay = (expense: RecurringExpense) => {
     hapticFeedback('light');
@@ -250,7 +266,6 @@ const RecurringExpensesList: React.FC<RecurringExpensesListProps> = ({
                         <button 
                           onClick={() => {
                             deleteRecurringExpense(expense.id);
-                            toast.success('تم حذف المصروف المتكرر');
                           }}
                           aria-label="حذف الالتزام"
                           className="text-slate-400 hover:text-rose-600 p-2 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl transition-all active:scale-95 cursor-pointer"
@@ -285,12 +300,14 @@ const RecurringExpensesList: React.FC<RecurringExpensesListProps> = ({
                       </div>
                     </div>
 
-                    {/* Bottom: Quick Pay / Confirm Payment Button */}
-                    <div className="pt-2">
+                    {/* Bottom: True 1-Tap Pay + Optional Account Picker */}
+                    <div className="pt-2 flex items-center gap-2">
                       <button
-                        onClick={() => handleOpenPay(expense)}
+                        type="button"
+                        disabled={oneTapPayingId === expense.id}
+                        onClick={() => handleQuickOneTapPay(expense)}
                         className={cn(
-                          "w-full py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs select-none",
+                          "flex-1 py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs select-none active:scale-[0.98] disabled:opacity-60",
                           (isToday || isOverdue)
                             ? "bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/25"
                             : isSoon
@@ -298,9 +315,28 @@ const RecurringExpensesList: React.FC<RecurringExpensesListProps> = ({
                             : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20"
                         )}
                       >
-                        <CheckCircle2 size={16} />
-                        <span>تسديد الآن وتحديث السجل ⚡</span>
+                        {oneTapPayingId === expense.id ? (
+                          <Loader2 size={15} className="animate-spin" />
+                        ) : (
+                          <CheckCircle2 size={15} />
+                        )}
+                        <span className="truncate">
+                          {linkedAccount ? `تسديد بنقرة (${linkedAccount.name})` : 'تسديد بنقرة واحدة'}
+                        </span>
                       </button>
+
+                      {accounts.length > 1 && (
+                        <button
+                          type="button"
+                          disabled={oneTapPayingId === expense.id}
+                          onClick={() => handleOpenPay(expense)}
+                          title="اختيار حساب آخر للخصم"
+                          aria-label="اختيار حساب آخر للخصم"
+                          className="w-11 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:border-emerald-400 hover:text-emerald-600 flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                        >
+                          <Wallet size={16} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </Card>

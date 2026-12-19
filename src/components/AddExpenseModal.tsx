@@ -69,6 +69,7 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     currency,
     budgets,
     firstDayOfMonth,
+    autoRoundUpSetting,
   } = useAppContext();
 
   const isRealEdit = Boolean(editExpenseData?.id);
@@ -864,7 +865,7 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             exit={{ opacity: 0, y: 36, scale: 0.98 }}
             transition={{ type: 'spring', damping: 28, stiffness: 320, mass: 0.85 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative z-10 w-full h-full md:h-[min(86vh,700px)] md:max-w-4xl lg:max-w-[920px] bg-white dark:bg-[#0c121e] flex flex-col overflow-hidden md:rounded-3xl shadow-2xl border-0 md:border border-slate-200/80 dark:border-slate-800 min-h-0"
+            className="relative z-10 w-full h-full md:h-[min(86vh,700px)] md:max-w-4xl lg:max-w-[920px] bg-white dark:bg-surface-dark-0 flex flex-col overflow-hidden md:rounded-3xl shadow-2xl border-0 md:border border-slate-200/80 dark:border-slate-800 min-h-0"
           >
             <AddExpenseTypeSelector
               type={type}
@@ -927,6 +928,7 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
               noteSuggestions={noteSuggestions}
               sessionEntries={sessionEntries}
               onUndoSessionEntry={handleUndoSessionEntry}
+              autoRoundUpSetting={autoRoundUpSetting}
             />
 
             {/* Sub-views */}

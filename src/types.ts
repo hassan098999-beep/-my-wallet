@@ -64,6 +64,7 @@ export interface Expense {
   mood?: Mood;
   isTransfer?: boolean;
   transferId?: string;
+  roundUpSourceExpenseId?: string;
 }
 
 export interface RecurringExpense {
@@ -328,7 +329,10 @@ export interface AppState {
 export interface AutoRoundUpSetting {
   enabled: boolean;
   targetGoalId?: string; // target Goal to deposit "fakka"
-  multiplier: number; // e.g., 1, 5, or 10 TND
+  multiplier: number; // e.g., 0.5, 1, 5, or 10 TND
+  deductFromAccount?: boolean; // deduct rounded-up change from purchase account
+  paymentMethods?: PaymentMethod[]; // empty/undefined = all payment methods
+  minPurchaseAmount?: number; // minimum purchase amount to trigger round-up
 }
 
 export type HabitsTimeframe = 'month' | '30d' | '90d' | 'all';

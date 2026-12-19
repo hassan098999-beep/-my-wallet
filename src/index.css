@@ -51,6 +51,50 @@
   --color-primary-800: #065f46;
   --color-primary-900: #064e3b;
   --color-primary-950: #022c22;
+  --color-accent-end: #0d9488;
+}
+
+:root {
+  --app-dark-canvas: #070b14;
+  --app-dark-surface: #0c121e;
+  --app-dark-card: #0f172a;
+  --app-dark-elevated: #1e293b;
+  --app-dark-border: #334155;
+  --color-accent-end: #0d9488;
+  --app-density-scale: 1;
+}
+
+html.dark {
+  --color-slate-950: var(--app-dark-canvas);
+  --color-slate-900: var(--app-dark-card);
+  --color-slate-800: var(--app-dark-elevated);
+  --color-slate-700: var(--app-dark-border);
+  --color-surface-dark-0: var(--app-dark-surface);
+  --color-surface-dark-1: var(--app-dark-card);
+  --color-surface-dark-2: var(--app-dark-elevated);
+}
+
+html[data-density="compact"] main {
+  padding: 0.625rem 0.75rem;
+}
+html[data-density="spacious"] main {
+  padding: 1.25rem 1.375rem;
+}
+@media (min-width: 768px) {
+  html[data-density="compact"] main {
+    padding: 0.875rem 1.25rem;
+  }
+  html[data-density="spacious"] main {
+    padding: 1.75rem 2.25rem;
+  }
+}
+html[data-density="compact"] .card,
+html[data-density="compact"] .card-interactive {
+  padding: 0.75rem 0.875rem;
+}
+html[data-density="spacious"] .card,
+html[data-density="spacious"] .card-interactive {
+  padding: 1.375rem 1.5rem;
 }
 
 @layer base {
@@ -66,7 +110,11 @@
     color: #0f172a;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
-    @apply dark:bg-[#070b14] dark:text-slate-100;
+  }
+
+  html.dark body {
+    background-color: var(--app-dark-canvas);
+    color: #f1f5f9;
   }
 
   /* All numbers in data/tables should be tabular */
@@ -104,7 +152,7 @@
   }
   
   .card-interactive {
-    @apply bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 md:p-5 transition-all duration-200 hover:border-emerald-400/60 dark:hover:border-emerald-500/40 hover:shadow-md hover:shadow-emerald-500/5 active:scale-[0.99] cursor-pointer;
+    @apply bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 md:p-5 transition-all duration-200 hover:border-primary-400/60 dark:hover:border-primary-500/40 hover:shadow-md hover:shadow-primary-500/5 active:scale-[0.99] cursor-pointer;
   }
   
   .glass-card {
@@ -112,12 +160,17 @@
   }
 
   .text-gradient-primary {
-    @apply bg-clip-text text-transparent bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 dark:from-emerald-400 dark:via-teal-300 dark:to-emerald-500 font-black;
+    background-image: linear-gradient(to left, var(--color-primary-600), var(--color-accent-end));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    font-weight: 900;
   }
 
   /* Standard Action Buttons */
   .btn-primary {
-    @apply bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-xl transition-all duration-150 active:scale-[0.98] shadow-sm shadow-emerald-600/25 flex items-center justify-center gap-2 px-4 py-2.5 text-sm cursor-pointer;
+    background-image: linear-gradient(to left, var(--color-primary-600), var(--color-accent-end));
+    @apply text-white font-bold rounded-xl transition-all duration-150 active:scale-[0.98] shadow-sm shadow-primary-600/25 flex items-center justify-center gap-2 px-4 py-2.5 text-sm cursor-pointer hover:brightness-110;
   }
   
   .btn-secondary {
@@ -126,7 +179,7 @@
 
   /* Form Inputs */
   .input-field {
-    @apply w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/90 bg-slate-50/70 dark:bg-slate-800/60 text-slate-900 dark:text-white font-medium text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-all duration-150;
+    @apply w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/90 bg-slate-50/70 dark:bg-slate-800/60 text-slate-900 dark:text-white font-medium text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition-all duration-150;
   }
 
   .no-scrollbar::-webkit-scrollbar {

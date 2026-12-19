@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   Info,
   Loader2,
+  Palette,
 } from 'lucide-react';
 import { useAppContext } from '../store/AppContext';
 import CategoryManager from './settings/CategoryManager';
@@ -18,10 +19,11 @@ import AccountManager from './settings/AccountManager';
 import DataManager from './settings/DataManager';
 import AIManager from './settings/AIManager';
 import ProfileManager from './settings/ProfileManager';
+import AppearanceManager from './settings/AppearanceManager';
 import PageHeader from '../components/ui/PageHeader';
 
-type SettingsTab = 'profile' | 'categories' | 'accounts' | 'data' | 'ai';
-const VALID_TABS: SettingsTab[] = ['profile', 'categories', 'accounts', 'data', 'ai'];
+type SettingsTab = 'profile' | 'appearance' | 'categories' | 'accounts' | 'data' | 'ai';
+const VALID_TABS: SettingsTab[] = ['profile', 'appearance', 'categories', 'accounts', 'data', 'ai'];
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -41,6 +43,13 @@ const TABS = [
     icon: UserCircle,
     description: 'الاسم، الميزانية اليومية، والتنبيهات والإنجازات',
     badgeColor: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400',
+  },
+  {
+    id: 'appearance' as const,
+    name: 'المظهر والألوان',
+    icon: Palette,
+    description: 'الألوان الرئيسية ودرجات الوضع المظلم',
+    badgeColor: 'bg-primary-50 text-primary-600 dark:bg-primary-950/40 dark:text-primary-400',
   },
   {
     id: 'categories' as const,
@@ -118,6 +127,8 @@ const Settings = () => {
         return offlineMode ? 'أوفلاين' : 'سحابي';
       case 'profile':
         return 'شخصي';
+      case 'appearance':
+        return 'مخصص';
       default:
         return 'ذكي';
     }
@@ -313,6 +324,7 @@ const Settings = () => {
               className="bg-white dark:bg-slate-900 rounded-2xl md:rounded-[2rem] p-4 md:p-6 lg:p-8 shadow-xs border border-slate-200/70 dark:border-slate-800/80 w-full flex-1 flex flex-col min-h-[460px] lg:min-h-[560px]"
             >
               {activeTab === 'profile' && <ProfileManager />}
+              {activeTab === 'appearance' && <AppearanceManager />}
               {activeTab === 'categories' && <CategoryManager embedded />}
               {activeTab === 'accounts' && <AccountManager />}
               {activeTab === 'data' && <DataManager />}

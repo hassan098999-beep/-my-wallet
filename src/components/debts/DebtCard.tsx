@@ -36,6 +36,7 @@ export const DebtCard: React.FC<DebtCardProps> = ({
 }) => {
   const [showHistory, setShowHistory] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const isOwedToMe = debt.direction === 'owed_to_me';
   const totalPaid = (debt.payments || []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
@@ -170,18 +171,37 @@ export const DebtCard: React.FC<DebtCardProps> = ({
                     <Edit3 size={14} className="text-slate-400" />
                     <span>تعديل</span>
                   </button>
-                  <button
-                    onClick={() => {
-                      setShowMenu(false);
-                      if (window.confirm('هل أنت متأكد من رغبتك في حذف هذا الدين؟')) {
-                        onDelete(debt.id);
-                      }
-                    }}
-                    className="w-full px-3.5 py-2 text-right text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2"
-                  >
-                    <Trash2 size={14} />
-                    <span>حذف</span>
-                  </button>
+                  {confirmingDelete ? (
+                    <div className="px-2.5 py-2 space-y-1.5 bg-rose-50/70 dark:bg-rose-950/40">
+                      <p className="text-[10px] font-black text-rose-600 dark:text-rose-400">تأكيد الحذف؟</p>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => {
+                            setConfirmingDelete(false);
+                            setShowMenu(false);
+                            onDelete(debt.id);
+                          }}
+                          className="flex-1 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-black cursor-pointer"
+                        >
+                          حذف
+                        </button>
+                        <button
+                          onClick={() => setConfirmingDelete(false)}
+                          className="flex-1 py-1 rounded-lg bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-200 dark:border-slate-700 cursor-pointer"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setConfirmingDelete(true)}
+                      className="w-full px-3.5 py-2 text-right text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2 cursor-pointer"
+                    >
+                      <Trash2 size={14} />
+                      <span>حذف</span>
+                    </button>
+                  )}
                 </motion.div>
               </>
             )}

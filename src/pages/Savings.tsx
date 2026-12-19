@@ -163,77 +163,75 @@ export const SavingsPage = () => {
         onOpenQuickAllocate={() => setIsQuickAllocateOpen(true)}
       />
 
-      {/* Clean 4-Tab Navigation Switcher */}
-      <div className="w-full overflow-x-auto no-scrollbar">
-        <div className="flex bg-slate-200/70 dark:bg-slate-800/70 p-1 rounded-2xl max-w-2xl mx-auto min-w-max sm:min-w-0 gap-1">
-          <button
-            type="button"
-            onClick={() => {
-              hapticFeedback('light');
-              setActiveTab('dashboard');
-            }}
-            className={cn(
-              'flex-1 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
-              activeTab === 'dashboard'
-                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            )}
-          >
-            <TrendingUp size={15} />
-            <span>نظرة عامة</span>
-          </button>
+      {/* Clean 4-Tab Navigation Switcher (fits neatly on mobile without horizontal scroll) */}
+      <div className="grid grid-cols-4 bg-slate-200/70 dark:bg-slate-800/70 p-1 rounded-2xl max-w-2xl mx-auto gap-1">
+        <button
+          type="button"
+          onClick={() => {
+            hapticFeedback('light');
+            setActiveTab('dashboard');
+          }}
+          className={cn(
+            'py-2 px-1.5 sm:px-3 rounded-xl font-black text-[11px] sm:text-xs transition-all flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer whitespace-nowrap',
+            activeTab === 'dashboard'
+              ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          )}
+        >
+          <TrendingUp size={15} />
+          <span>نظرة عامة</span>
+        </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              hapticFeedback('light');
-              setActiveTab('goals');
-            }}
-            className={cn(
-              'flex-1 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
-              activeTab === 'goals'
-                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            )}
-          >
-            <Target size={15} />
-            <span>الأهداف ({standardGoals.length})</span>
-          </button>
+        <button
+          type="button"
+          onClick={() => {
+            hapticFeedback('light');
+            setActiveTab('goals');
+          }}
+          className={cn(
+            'py-2 px-1.5 sm:px-3 rounded-xl font-black text-[11px] sm:text-xs transition-all flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer whitespace-nowrap',
+            activeTab === 'goals'
+              ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          )}
+        >
+          <Target size={15} />
+          <span>الأهداف ({standardGoals.length})</span>
+        </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              hapticFeedback('light');
-              setActiveTab('piggy');
-            }}
-            className={cn(
-              'flex-1 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
-              activeTab === 'piggy'
-                ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            )}
-          >
-            <PiggyBank size={15} />
-            <span>الحصالة والفكة</span>
-          </button>
+        <button
+          type="button"
+          onClick={() => {
+            hapticFeedback('light');
+            setActiveTab('piggy');
+          }}
+          className={cn(
+            'py-2 px-1.5 sm:px-3 rounded-xl font-black text-[11px] sm:text-xs transition-all flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer whitespace-nowrap',
+            activeTab === 'piggy'
+              ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          )}
+        >
+          <PiggyBank size={15} />
+          <span>الحصالة</span>
+        </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              hapticFeedback('light');
-              setActiveTab('calculator');
-            }}
-            className={cn(
-              'flex-1 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
-              activeTab === 'calculator'
-                ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            )}
-          >
-            <Calculator size={15} />
-            <span>حاسبة الأهداف</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            hapticFeedback('light');
+            setActiveTab('calculator');
+          }}
+          className={cn(
+            'py-2 px-1.5 sm:px-3 rounded-xl font-black text-[11px] sm:text-xs transition-all flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer whitespace-nowrap',
+            activeTab === 'calculator'
+              ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          )}
+        >
+          <Calculator size={15} />
+          <span>الحاسبة</span>
+        </button>
       </div>
 
       {/* Tab Content */}
