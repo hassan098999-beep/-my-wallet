@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { useAppContext } from '../../store/AppContext';
 import { DownloadCloud, UploadCloud, Smartphone, Trash, TriangleAlert, X, Save, Clock, Cloud, Database, WifiOff, FileText, FileSpreadsheet, Loader2, CalendarSync, Sparkles } from 'lucide-react';
 import { ExportReportModal } from '../../components/ExportReportModal';
+import { ImportPreviewModal, ImportCounts, ImportMode } from '../../components/settings/ImportPreviewModal';
 import { cn, hapticFeedback, removeUndefinedFields } from '../../utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { getBackupsFromDB, saveBackupToDB, deleteBackupFromDB, clearBackupsFromDB } from '../../utils/indexedDB';
@@ -22,11 +23,11 @@ import { ar } from 'date-fns/locale';
 const DataManager = () => {
   const { 
     exportData, importData, resetData, user, login, logout, isAuthReady,
-    expenses, recurringExpenses, categories, accounts, budgets,
+    expenses, recurringExpenses, categories, accounts, budgets, debts, gamaeyaList,
     dailyBudget, rollingBudgetEnabled, theme, currency, achievements,
     goals, income, notifications, hasCompletedOnboarding, userName,
     firstDayOfMonth, bestStreak, offlineMode, toggleOfflineMode,
-    isPinSet, setAppPin, migrateAugustDataToSeptember
+    isPinSet, setAppPin, lockApp, autoLockMinutes, setAutoLockMinutes, lastBackupAt, recordBackupNow, migrateAugustDataToSeptember
   } = useAppContext();
   const cloudUid = user?.uid || auth.currentUser?.uid;
   
@@ -37,9 +38,13 @@ const DataManager = () => {
   const [clearCloudOnReset, setClearCloudOnReset] = useState(true);
   const [backups, setBackups] = useState<BackupRecord[]>([]);
   const [isCreatingBackup, setIsCreatingBackup] = useState(false);
-  const [backupToRestore, setBackupToRestore] = useState<BackupRecord | null>(null);
   const [backupToDelete, setBackupToDelete] = useState<string | null>(null);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{
+    fileName: string;
+    jsonString: string;
+    parsed: Record<string, any>;
+  } | null>(null);
   
   const [showPinSetupModal, setShowPinSetupModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
@@ -47,6 +52,7 @@ const DataManager = () => {
 
   const [showDeleteAccountConfirm, setShowDeleteAccountConfirm] = useState(false);
   const [confirmDisablePin, setConfirmDisablePin] = useState(false);
+  const [pwaStatusInfo, setPwaStatusInfo] = useState<string[] | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
@@ -117,6 +123,7 @@ const DataManager = () => {
       if (cloudUid && !offlineMode) {
         await setDoc(doc(db, 'users', cloudUid, 'backups', newBackup.id), newBackup);
       }
+      recordBackupNow();
       toast.success('تم إنشاء نسخة احتياطية بنجاح!');
       await loadBackups();
     } catch(err) {
@@ -127,16 +134,77 @@ const DataManager = () => {
     }
   };
 
-  const handleRestoreBackup = (record: BackupRecord) => {
-    setBackupToRestore(record);
+  const currentCounts: ImportCounts = useMemo(() => ({
+    expenses: expenses.length,
+    income: income.length,
+    categories: categories.length,
+    accounts: accounts.length,
+    budgets: budgets.length,
+    goals: goals.length,
+    debts: debts.length,
+    gamaeyaList: gamaeyaList.length,
+    recurringExpenses: recurringExpenses.length,
+  }), [expenses.length, income.length, categories.length, accounts.length, budgets.length, goals.length, debts.length, gamaeyaList.length, recurringExpenses.length]);
+
+  const newCounts: Partial<ImportCounts> | undefined = useMemo(() => {
+    const parsed = pendingImport?.parsed;
+    if (!parsed) return undefined;
+    const countNew = (existing: any[], incoming: unknown, keyField = 'id') => {
+      if (!Array.isArray(incoming)) return 0;
+      const seen = new Set(existing.map((item) => item?.[keyField]).filter(Boolean));
+      let added = 0;
+      for (const item of incoming) {
+        const key = item?.[keyField];
+        if (!key) {
+          added++;
+        } else if (!seen.has(key)) {
+          seen.add(key);
+          added++;
+        }
+      }
+      return added;
+    };
+    const incomingGamaeya = Array.isArray(parsed.gamaeyaList)
+      ? parsed.gamaeyaList
+      : Array.isArray(parsed.gamaeyas)
+      ? parsed.gamaeyas
+      : [];
+    return {
+      expenses: countNew(expenses, parsed.expenses),
+      income: countNew(income, parsed.income),
+      categories: countNew(categories, parsed.categories),
+      accounts: countNew(accounts, parsed.accounts),
+      budgets: countNew(budgets, parsed.budgets, 'month'),
+      goals: countNew(goals, parsed.goals),
+      debts: countNew(debts, parsed.debts),
+      gamaeyaList: countNew(gamaeyaList, incomingGamaeya),
+      recurringExpenses: countNew(recurringExpenses, parsed.recurringExpenses),
+    };
+  }, [pendingImport, expenses, income, categories, accounts, budgets, goals, debts, gamaeyaList, recurringExpenses]);
+
+  const openImportPreview = (fileName: string, jsonString: string) => {
+    try {
+      const parsed = JSON.parse(jsonString);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        toast.error('ملف النسخة الاحتياطية غير صالح');
+        return;
+      }
+      setPendingImport({ fileName, jsonString, parsed });
+    } catch {
+      toast.error('تعذر قراءة ملف JSON، تأكد من صلاحية الملف');
+    }
   };
 
-  const confirmRestoreBackup = () => {
-    if (backupToRestore) {
-      hapticFeedback('success');
-      importData(backupToRestore.data);
-      setBackupToRestore(null);
-      toast.success('تمت استعادة البيانات بنجاح!');
+  const handleRestoreBackup = (record: BackupRecord) => {
+    hapticFeedback('light');
+    openImportPreview(record.name, record.data);
+  };
+
+  const handleConfirmImport = (mode: ImportMode) => {
+    if (!pendingImport) return;
+    const ok = importData(pendingImport.jsonString, { mode });
+    if (ok) {
+      setPendingImport(null);
     }
   };
 
@@ -179,13 +247,22 @@ const DataManager = () => {
     const file = e.target.files?.[0];
     if (file) {
       hapticFeedback('medium');
+      const fileName = file.name;
       const reader = new FileReader();
       reader.onload = (event) => {
-        const content = event.target?.result as string;
-        importData(content);
+        const content = event.target?.result;
+        if (typeof content === 'string') {
+          openImportPreview(fileName, content);
+        } else {
+          toast.error('تعذر قراءة محتوى الملف');
+        }
+      };
+      reader.onerror = () => {
+        toast.error('حدث خطأ أثناء قراءة الملف');
       };
       reader.readAsText(file);
     }
+    e.target.value = '';
   };
 
   const handleExport = (format: 'json' | 'csv') => {
@@ -200,24 +277,20 @@ const DataManager = () => {
 
   const checkPwaStatus = async () => {
     hapticFeedback('light');
-    let status = 'حالة PWA:\n';
-    
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone;
-    status += `- وضع Standalone: ${isStandalone ? 'نعم' : 'لا'}\n`;
-    
+    let swLabel = 'غير مدعوم';
     if ('serviceWorker' in navigator) {
       const registrations = await navigator.serviceWorker.getRegistrations();
-      status += `- Service Worker: ${registrations.length > 0 ? 'مسجل' : 'غير مسجل'}\n`;
-    } else {
-      status += `- Service Worker: غير مدعوم\n`;
+      swLabel = registrations.length > 0 ? 'مسجل ويعمل' : 'غير مسجل';
     }
-    
-    status += `- حدث التثبيت (deferredPrompt): ${window.deferredPrompt ? 'متاح' : 'غير متاح'}\n`;
-    
-    const inIframe = window.self !== window.top;
-    status += `- داخل إطار (iframe): ${inIframe ? 'نعم' : 'لا'}\n`;
-
-    alert(status);
+    const inFrame = window.self !== window.top;
+    setPwaStatusInfo([
+      `وضع التثبيت المستقل: ${isStandalone ? 'مفعّل' : 'غير مفعّل'}`,
+      `Service Worker: ${swLabel}`,
+      `إمكانية التثبيت المباشر: ${window.deferredPrompt ? 'متاحة' : 'غير متاحة حالياً'}`,
+      `داخل إطار معاينة: ${inFrame ? 'نعم' : 'لا'}`,
+    ]);
+    toast.success('تم فحص حالة التثبيت');
   };
 
   const deleteCloudSubcollections = async (uid: string, subcollections: string[]): Promise<boolean> => {
@@ -362,9 +435,63 @@ const DataManager = () => {
   };
 
   const inIframe = window.self !== window.top;
+  const daysSinceBackup = lastBackupAt
+    ? Math.max(0, Math.floor((Date.now() - new Date(lastBackupAt).getTime()) / (1000 * 60 * 60 * 24)))
+    : null;
+  const isBackupOverdue = daysSinceBackup === null || daysSinceBackup >= 7;
 
   return (
     <div className="space-y-4 md:space-y-6">
+      {/* Smart Backup Reminder Banner */}
+      <div
+        className={cn(
+          'p-4 rounded-2xl md:rounded-3xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-right',
+          isBackupOverdue
+            ? 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/60'
+            : 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200/70 dark:border-emerald-800/50'
+        )}
+      >
+        <div className="flex items-start gap-2.5">
+          <div
+            className={cn(
+              'w-9 h-9 rounded-xl flex items-center justify-center shrink-0',
+              isBackupOverdue
+                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+            )}
+          >
+            {isBackupOverdue ? <TriangleAlert size={18} /> : <Clock size={18} />}
+          </div>
+          <div>
+            <h3 className="text-xs md:text-sm font-black text-slate-900 dark:text-white">
+              {daysSinceBackup === null
+                ? 'تذكير: لم تقم بأخذ نسخة احتياطية بعد'
+                : daysSinceBackup === 0
+                ? 'تم تحديث نسختك الاحتياطية اليوم'
+                : isBackupOverdue
+                ? `مرّ ${daysSinceBackup} يوماً منذ آخر نسخة احتياطية`
+                : `آخر نسخة احتياطية منذ ${daysSinceBackup} يوم`}
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
+              {isBackupOverdue
+                ? 'ننصح بحفظ نسخة JSON أسبوعياً لحماية سجل مصاريفك وأهدافك.'
+                : 'بياناتك مؤمّنة بنسخة حديثة ويمكنك استعادتها في أي وقت.'}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => handleExport('json')}
+          className={cn(
+            'px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer shrink-0 whitespace-nowrap',
+            isBackupOverdue
+              ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-xs'
+              : 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+          )}
+        >
+          تصدير نسخة الآن
+        </button>
+      </div>
       {/* Cloud Sync & Data Recovery Help Box */}
       <div className="p-4 md:p-5 rounded-2xl md:rounded-3xl bg-gradient-to-br from-indigo-500/10 via-blue-500/5 to-transparent border border-indigo-500/20 space-y-4 shadow-sm text-right">
         <div className="flex items-start gap-3">
@@ -555,8 +682,29 @@ const DataManager = () => {
 
           <div className="flex justify-between items-center mb-4 md:mb-6">
             <h3 className="text-[10px] md:text-xs font-black text-slate-900 dark:text-white uppercase tracking-widest">تثبيت التطبيق</h3>
-            <button onClick={checkPwaStatus} className="text-[10px] text-slate-500 underline">فحص حالة التثبيت</button>
+            <button onClick={checkPwaStatus} className="text-[10px] text-slate-500 underline cursor-pointer">فحص حالة التثبيت</button>
           </div>
+
+          {pwaStatusInfo && (
+            <div className="mb-4 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 space-y-1.5 text-right">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-slate-800 dark:text-slate-200">تقرير حالة PWA</span>
+                <button
+                  type="button"
+                  onClick={() => setPwaStatusInfo(null)}
+                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  aria-label="إغلاق التقرير"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              {pwaStatusInfo.map((line, i) => (
+                <p key={i} className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                  • {line}
+                </p>
+              ))}
+            </div>
+          )}
           
           {inIframe ? (
             <div className="flex flex-col gap-3">
@@ -694,6 +842,59 @@ const DataManager = () => {
               )}
             </div>
           </div>
+
+          {isPinSet && (
+            <div className="mt-3 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 space-y-3 text-right">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-black text-slate-900 dark:text-white">القفل التلقائي عند الخمول</h4>
+                  <p className="text-[10px] text-slate-400 font-semibold mt-0.5">
+                    يُقفل التطبيق تلقائياً بعد فترة من عدم التفاعل أو مغادرة الشاشة
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticFeedback('medium');
+                    lockApp();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-900 text-[10px] font-black cursor-pointer shrink-0"
+                >
+                  قفل الآن
+                </button>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { value: 0, label: 'معطل' },
+                  { value: 1, label: 'دقيقة' },
+                  { value: 5, label: '5 دقائق' },
+                  { value: 15, label: '15 دقيقة' },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      hapticFeedback('light');
+                      setAutoLockMinutes(opt.value);
+                      toast.success(
+                        opt.value === 0
+                          ? 'تم إيقاف القفل التلقائي'
+                          : `سيُقفل التطبيق تلقائياً بعد ${opt.label}`
+                      );
+                    }}
+                    className={cn(
+                      'py-2 rounded-xl text-[11px] font-black border transition-all cursor-pointer',
+                      autoLockMinutes === opt.value
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200/70 dark:border-slate-700 hover:bg-slate-100'
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="mt-8 pt-8 border-t border-rose-100 dark:border-rose-900/30 space-y-3">
@@ -817,46 +1018,6 @@ const DataManager = () => {
                   ) : (
                     <span>نعم، صفّر الكل</span>
                   )}
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-
-        {backupToRestore && (
-          <div key="restore-backup-modal" className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in font-tajawal" dir="rtl">
-            <motion.div 
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-white dark:bg-slate-900 w-full max-w-md rounded-3xl p-6 md:p-8 shadow-md border border-slate-100 dark:border-slate-800"
-            >
-              <div className="flex justify-between items-center mb-6">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                  <Clock size={24} />
-                </div>
-                <button onClick={() => setBackupToRestore(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors">
-                  <X size={24} />
-                </button>
-              </div>
-              
-              <h3 className="text-xl font-black text-slate-900 dark:text-white mb-2">تأكيد استعادة النسخة</h3>
-              <p className="text-sm text-slate-500 dark:text-slate-400 font-bold mb-8 leading-relaxed">
-                هل أنت متأكد من استعادة النسخة الاحتياطية "{backupToRestore.name}"؟ سيؤدي ذلك إلى استبدال كافة بياناتك المتوفرة حالياً.
-              </p>
-              
-              <div className="grid grid-cols-2 gap-4">
-                <button 
-                  onClick={() => setBackupToRestore(null)}
-                  className="py-4 rounded-2xl font-black text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all text-sm uppercase tracking-widest"
-                >
-                  إلغاء
-                </button>
-                <button 
-                  onClick={confirmRestoreBackup}
-                  className="py-4 rounded-2xl font-black bg-indigo-600 text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-700 transition-all text-sm uppercase tracking-widest"
-                >
-                  تأكيد الاستعادة
                 </button>
               </div>
             </motion.div>
@@ -1058,6 +1219,16 @@ const DataManager = () => {
       <ExportReportModal
         isOpen={showExportModal}
         onClose={() => setShowExportModal(false)}
+      />
+
+      <ImportPreviewModal
+        isOpen={Boolean(pendingImport)}
+        fileName={pendingImport?.fileName || ''}
+        parsed={pendingImport?.parsed || null}
+        currentCounts={currentCounts}
+        newCounts={newCounts}
+        onClose={() => setPendingImport(null)}
+        onConfirm={handleConfirmImport}
       />
     </div>
   );

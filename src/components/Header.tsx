@@ -1,10 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Settings2, RefreshCcw, LogOut, LogIn, UserCircle, Moon, Sun, SlidersHorizontal, Loader2, BarChart3, History, HeartPulse, Sparkles, Palette } from 'lucide-react';
+import { Settings2, RefreshCcw, LogOut, LogIn, UserCircle, Moon, Sun, SlidersHorizontal, Loader2, BarChart3, History, HeartPulse, Sparkles, Palette, Eye, EyeOff } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
 import { OfflineSyncIndicator } from './OfflineSyncIndicator';
 import { motion, AnimatePresence } from 'motion/react';
-import { cn } from '../utils';
+import { cn, hapticFeedback } from '../utils';
 import { useAppContext } from '../store/AppContext';
 
 const dropdownItems = [
@@ -20,7 +20,7 @@ const dropdownItems = [
 const Header = () => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const { theme, setTheme, user, login, logout, isAuthReady } = useAppContext();
+  const { theme, setTheme, hideBalances, toggleHideBalances, user, login, logout, isAuthReady } = useAppContext();
   const location = useLocation();
 
   const getPageName = () => {
@@ -72,6 +72,30 @@ const Header = () => {
       <div className="flex items-center gap-2">
         {/* Offline & Sync Status Indicator */}
         <OfflineSyncIndicator />
+
+        {/* Privacy Toggle (Hide/Show Balances Globally) */}
+        <div className="relative group">
+          <button
+            type="button"
+            aria-label={hideBalances ? 'إظهار الأرصدة والمبالغ' : 'إخفاء الأرصدة والمبالغ'}
+            title={hideBalances ? 'إظهار الأرصدة' : 'إخفاء الأرصدة'}
+            onClick={() => {
+              hapticFeedback('light');
+              toggleHideBalances();
+            }}
+            className={cn(
+              "p-2 rounded-xl transition-colors border shadow-xs cursor-pointer flex items-center justify-center",
+              hideBalances
+                ? "bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800"
+                : "bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 border-slate-200/60 dark:border-slate-700/60"
+            )}
+          >
+            {hideBalances ? <EyeOff size={17} /> : <Eye size={17} />}
+          </button>
+          <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-max px-2 py-1 bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[10px] font-bold rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50 whitespace-nowrap shadow-md">
+            {hideBalances ? 'إظهار الأرصدة' : 'إخفاء الأرصدة'}
+          </div>
+        </div>
 
         {/* Theme Toggle */}
         <div className="relative group">

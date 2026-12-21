@@ -62,22 +62,16 @@ const Dashboard: React.FC = () => {
     dailyBudget,
     rollingBudgetEnabled,
     setEditingExpense,
+    hideBalances,
+    toggleHideBalances: contextToggleHideBalances,
   } = useAppContext();
-
-  const [hideBalances, setHideBalances] = useState<boolean>(() => {
-    return safeStorage.getItem(HIDE_BALANCES_KEY) === 'true';
-  });
 
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
 
   const toggleHideBalances = () => {
     hapticFeedback('light');
-    setHideBalances((prev) => {
-      const next = !prev;
-      safeStorage.setItem(HIDE_BALANCES_KEY, String(next));
-      return next;
-    });
+    contextToggleHideBalances();
   };
 
   const handleOpenAccounts = () => {

@@ -1,9 +1,9 @@
-import React from "react";
+import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Pencil, X, Plus, Minus, RotateCcw } from "lucide-react";
+import { Pencil, X, Plus, Minus, RotateCcw, Split, Copy, RefreshCcw } from "lucide-react";
 import { cn, formatTunisianAmount, hapticFeedback } from "../../utils";
 import { CategorySelect } from "../CategorySelect";
-import { PaymentMethod } from "../../types";
+import { PaymentMethod, RecurringInterval } from "../../types";
 
 interface EditTransactionModalProps {
   editingTransaction: any | null;
@@ -30,6 +30,9 @@ interface EditTransactionModalProps {
   handleUpdate: (e: React.FormEvent) => void;
   getPaymentIcon: (method: PaymentMethod) => React.ReactNode;
   getPaymentLabel: (method: PaymentMethod) => string;
+  onSplitExpense?: () => void;
+  onDuplicate?: () => void;
+  onConvertToRecurring?: (interval: RecurringInterval) => void;
 }
 
 export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
@@ -57,7 +60,11 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
   handleUpdate,
   getPaymentIcon,
   getPaymentLabel,
+  onSplitExpense,
+  onDuplicate,
+  onConvertToRecurring,
 }) => {
+  const [showRecurringPicker, setShowRecurringPicker] = useState(false);
   return (
     <AnimatePresence>
       {editingTransaction && (
@@ -73,7 +80,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-md border border-white/20 dark:border-slate-800 p-4 md:p-5 overflow-hidden"
+            className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-md border border-white/20 dark:border-slate-800 p-4 md:p-5 overflow-y-auto max-h-[90dvh]"
           >
             <div className="flex items-center justify-between mb-5">
               <div className="flex items-center gap-2.5">
@@ -349,7 +356,103 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                       className="w-full px-3 py-2.5 md:px-4 md:py-3 rounded-xl md:rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:ring-4 focus:ring-primary-500/10 focus:border-primary-500 outline-none font-bold text-xs md:text-sm"
                     />
                   </div>
+
+                  {(onSplitExpense || onDuplicate || onConvertToRecurring) && (
+                    <div className="space-y-2 pt-0.5">
+                      <div className="flex flex-wrap gap-2">
+                        {onSplitExpense && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              hapticFeedback("light");
+                              onSplitExpense();
+                            }}
+                            className="flex-1 min-w-[130px] py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-950/70 border border-indigo-200/70 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-black flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Split className="size-3.5 shrink-0" />
+                            <span>تقسيم الفئات</span>
+                          </button>
+                        )}
+                        {onDuplicate && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              hapticFeedback("light");
+                              onDuplicate();
+                            }}
+                            className="flex-1 min-w-[110px] py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 border border-emerald-200/70 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-black flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Copy className="size-3.5 shrink-0" />
+                            <span>تكرار اليوم</span>
+                          </button>
+                        )}
+                        {onConvertToRecurring && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              hapticFeedback("light");
+                              setShowRecurringPicker((prev) => !prev);
+                            }}
+                            className={cn(
+                              "flex-1 min-w-[130px] py-2 px-3 rounded-xl border text-[11px] font-black flex items-center justify-center gap-1.5 transition-colors cursor-pointer",
+                              showRecurringPicker
+                                ? "bg-amber-600 text-white border-amber-600"
+                                : "bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-950/70 border-amber-200/70 dark:border-amber-800/60 text-amber-700 dark:text-amber-300"
+                            )}
+                          >
+                            <RefreshCcw className="size-3.5 shrink-0" />
+                            <span>تحويل لالتزام</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {showRecurringPicker && onConvertToRecurring && (
+                        <div className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/70 dark:border-amber-800/50 space-y-2">
+                          <span className="text-[10px] font-black text-amber-800 dark:text-amber-300 block">
+                            اختر وتيرة التكرار لهذا الالتزام:
+                          </span>
+                          <div className="grid grid-cols-4 gap-1.5">
+                            {(
+                              [
+                                { id: "daily", label: "يومي" },
+                                { id: "weekly", label: "أسبوعي" },
+                                { id: "monthly", label: "شهري" },
+                                { id: "yearly", label: "سنوي" },
+                              ] as { id: RecurringInterval; label: string }[]
+                            ).map((item) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => {
+                                  hapticFeedback("success");
+                                  setShowRecurringPicker(false);
+                                  onConvertToRecurring(item.id);
+                                }}
+                                className="py-1.5 rounded-lg bg-white hover:bg-amber-600 hover:text-white dark:bg-slate-900 dark:hover:bg-amber-600 text-slate-700 dark:text-slate-200 border border-amber-200/70 dark:border-amber-800/60 text-[11px] font-black transition-colors cursor-pointer"
+                              >
+                                {item.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </>
+              )}
+
+              {editingTransaction.type === "income" && onDuplicate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticFeedback("light");
+                    onDuplicate();
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-xs font-black flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Copy className="size-3.5" />
+                  <span>تكرار هذا الدخل اليوم</span>
+                </button>
               )}
 
               <div className="flex gap-2.5 pt-1.5">

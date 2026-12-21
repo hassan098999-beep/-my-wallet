@@ -6,7 +6,7 @@ import { cn, hapticFeedback } from "../utils";
 import { parseISO, isBefore, isSameDay } from "date-fns";
 import { DownloadCloud, Download, Banknote, CreditCard, ArrowDownUp, Trash, History, Wallet } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { PaymentMethod } from "../types";
+import { Expense, PaymentMethod } from "../types";
 
 import { useWindowSize } from "../hooks/useWindowSize";
 import { useDebounce } from "../hooks/useDebounce";
@@ -18,6 +18,7 @@ import { TransactionsFilters } from "../components/transactions/TransactionsFilt
 import { TransactionsChart } from "../components/transactions/TransactionsChart";
 import { TransactionsList } from "../components/transactions/TransactionsList";
 import { EditTransactionModal } from "../components/transactions/EditTransactionModal";
+import { SplitExpenseModal } from "../components/transactions/SplitExpenseModal";
 import { QuickEditAmountModal } from "../components/transactions/QuickEditAmountModal";
 import { DeleteConfirmModal } from "../components/transactions/DeleteConfirmModal";
 import { ExportReportModal } from "../components/ExportReportModal";
@@ -66,7 +67,11 @@ const Transactions = () => {
     deleteIncome,
     addExpense,
     addIncome,
+    splitExpense,
+    addRecurringExpense,
   } = useAppContext()!;
+
+  const [splittingExpense, setSplittingExpense] = useState<Expense | null>(null);
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<{
     id: string;
@@ -998,6 +1003,84 @@ const Transactions = () => {
           handleUpdate={handleUpdate}
           getPaymentIcon={getPaymentIcon}
           getPaymentLabel={getPaymentLabel}
+          onSplitExpense={
+            editingTransaction?.type === "expense" && !editingTransaction?.isTransfer
+              ? () => {
+                  const found = expenses.find((ex) => ex.id === editingTransaction.id) || null;
+                  setEditingTransaction(null);
+                  if (found) setSplittingExpense(found);
+                }
+              : undefined
+          }
+          onDuplicate={
+            editingTransaction && !editingTransaction?.isTransfer
+              ? async () => {
+                  const todayStr = new Date().toISOString().split("T")[0];
+                  if (editingTransaction.type === "expense") {
+                    const orig = expenses.find((ex) => ex.id === editingTransaction.id);
+                    if (!orig) return;
+                    await addExpense({
+                      amount: orig.amount,
+                      categoryId: orig.categoryId,
+                      subcategoryId: orig.subcategoryId,
+                      accountId: orig.accountId,
+                      date: todayStr,
+                      note: orig.note,
+                      paymentMethod: orig.paymentMethod,
+                    });
+                  } else {
+                    const orig = income.find((i) => i.id === editingTransaction.id);
+                    if (!orig) return;
+                    await addIncome({
+                      source: orig.source,
+                      amount: orig.amount,
+                      accountId: orig.accountId,
+                      date: todayStr,
+                      note: orig.note,
+                    });
+                  }
+                  setEditingTransaction(null);
+                }
+              : undefined
+          }
+          onConvertToRecurring={
+            editingTransaction?.type === "expense" && !editingTransaction?.isTransfer
+              ? async (interval) => {
+                  const orig = expenses.find((ex) => ex.id === editingTransaction.id);
+                  if (!orig) return;
+                  const next = new Date();
+                  if (interval === "daily") next.setDate(next.getDate() + 1);
+                  else if (interval === "weekly") next.setDate(next.getDate() + 7);
+                  else if (interval === "monthly") next.setMonth(next.getMonth() + 1);
+                  else next.setFullYear(next.getFullYear() + 1);
+                  const nextDateStr = next.toISOString().split("T")[0];
+                  await addRecurringExpense({
+                    amount: orig.amount,
+                    categoryId: orig.categoryId,
+                    subcategoryId: orig.subcategoryId,
+                    accountId: orig.accountId,
+                    note: orig.note || categories.find((c) => c.id === orig.categoryId)?.name || "التزام متكرر",
+                    paymentMethod: orig.paymentMethod,
+                    interval,
+                    startDate: orig.date.slice(0, 10),
+                    nextDate: nextDateStr,
+                  });
+                  toast.success("تم تحويل العملية إلى التزام متكرر بنجاح");
+                  setEditingTransaction(null);
+                }
+              : undefined
+          }
+        />
+
+        <SplitExpenseModal
+          expense={splittingExpense}
+          isOpen={!!splittingExpense}
+          onClose={() => setSplittingExpense(null)}
+          categories={categories}
+          currency={currency}
+          onConfirmSplit={(expenseId, parts) => {
+            splitExpense(expenseId, parts);
+          }}
         />
 
         {/* Delete Confirmation Modal */}

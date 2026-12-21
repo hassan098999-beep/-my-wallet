@@ -24,7 +24,8 @@ import {
   ChevronRight,
   ChevronLeft,
   GitCompareArrows,
-  Download
+  Download,
+  HeartPulse,
 } from 'lucide-react';
 import { useWindowSize } from '../hooks/useWindowSize';
 import { useBehavioralEngine } from '../hooks/useBehavioralEngine';
@@ -45,11 +46,12 @@ import { ChartsSection, ChartSubTab } from '../components/analytics/ChartsSectio
 import { MonthlyComparisonSection } from '../components/analytics/MonthlyComparisonSection';
 import { WeeklySection } from '../components/analytics/WeeklySection';
 import { AISavingsAdvisor } from '../components/analytics/AISavingsAdvisor';
+import { HealthSavingsAnalyticsSection } from '../components/analytics/HealthSavingsAnalyticsSection';
 import { ExportReportModal } from '../components/ExportReportModal';
 
 type PeriodPreset = 'this_month' | 'last_month' | 'last_3_months' | 'this_year' | 'custom';
-type AnalyticsTab = 'overview' | 'charts' | 'compare' | 'ai_savings' | 'weekly';
-const VALID_TABS: AnalyticsTab[] = ['overview', 'charts', 'compare', 'ai_savings', 'weekly'];
+type AnalyticsTab = 'overview' | 'health' | 'charts' | 'compare' | 'ai_savings' | 'weekly';
+const VALID_TABS: AnalyticsTab[] = ['overview', 'health', 'charts', 'compare', 'ai_savings', 'weekly'];
 
 // Static animation variants defined outside component to preserve stable object references for memoized children
 const containerVariants: Variants = {
@@ -75,6 +77,10 @@ const Analytics = () => {
     expenses,
     income = [],
     categories,
+    accounts = [],
+    debts = [],
+    gamaeyaList = [],
+    recurringExpenses = [],
     currency,
     budgets = [],
     goals = [],
@@ -548,6 +554,7 @@ const Analytics = () => {
         <div className="flex items-center gap-1.5 p-1.5 bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-xl rounded-2xl border border-slate-200/50 dark:border-slate-700/50 min-w-full sm:min-w-0 sm:max-w-5xl sm:mx-auto">
           {[
             { id: 'overview' as const, label: 'النظرة التنفيذية', icon: Activity },
+            { id: 'health' as const, label: 'الصحة والادخار', icon: HeartPulse },
             { id: 'charts' as const, label: 'الرسوم والتدفقات', icon: BarChart3 },
             { id: 'compare' as const, label: 'المقارنة الشهرية', icon: GitCompareArrows },
             { id: 'ai_savings' as const, label: 'مستشار التوفير', icon: Sparkles },
@@ -627,6 +634,24 @@ const Analytics = () => {
                 onOpenCharts={() => setActiveTab('charts')}
                 onOpenCompare={() => setActiveTab('compare')}
                 onAddExpense={() => setIsAddModalOpen(true)}
+              />
+            )}
+
+            {activeTab === 'health' && (
+              <HealthSavingsAnalyticsSection
+                expenses={expenses}
+                income={income}
+                categories={categories}
+                accounts={accounts}
+                budgets={budgets}
+                goals={goals}
+                debts={debts}
+                gamaeyaList={gamaeyaList}
+                recurringExpenses={recurringExpenses}
+                selectedMonth={selectedMonth}
+                firstDayOfMonth={firstDayOfMonth}
+                dailyBudget={dailyBudget}
+                currency={currency}
               />
             )}
 

@@ -95,6 +95,13 @@ interface AppContextType {
   toggleOfflineMode: (enabled?: boolean) => void;
   isPinSet: boolean;
   isLocked: boolean;
+  lockApp: () => void;
+  autoLockMinutes: number;
+  setAutoLockMinutes: (minutes: number) => void;
+  lastBackupAt: string | null;
+  recordBackupNow: (iso?: string) => void;
+  hideBalances: boolean;
+  toggleHideBalances: () => void;
   setAppPin: (pin: string | null) => Promise<boolean>;
   verifyAppPin: (pin: string) => Promise<boolean>;
   user: { email: string; displayName?: string; uid?: string } | null;
@@ -126,6 +133,18 @@ interface AppContextType {
   updateAccount: (id: string, updates: Partial<Account>) => Promise<void>;
   deleteAccount: (id: string) => Promise<void>;
   transferAccount: (fromId: string, toId: string, amount: number, date?: string, note?: string) => Promise<void>;
+  reconcileAccount: (
+    id: string,
+    actualBalance: number,
+    note?: string,
+    options?: {
+      date?: string;
+      categoryId?: string;
+      paymentMethod?: Expense['paymentMethod'];
+      logAdjustment?: boolean;
+    }
+  ) => Promise<void>;
+  splitExpense: (expenseId: string, parts: { categoryId: string; amount: number; subcategoryId?: string; note?: string }[]) => Promise<void>;
   addDebt: (debt: Omit<Debt, 'id'>) => Promise<void>;
   addDebtPayment: (id: string, amount: number, note?: string, accountId?: string) => Promise<void>;
   toggleDebtPaid: (id: string) => Promise<void>;
@@ -148,7 +167,7 @@ interface AppContextType {
   aiInsights?: any;
   updateAIInsights: (insights: any) => void;
   exportData: (format?: 'json' | 'csv') => void;
-  importData: (jsonString: string) => void;
+  importData: (jsonString: string, options?: { mode?: 'replace' | 'merge' }) => boolean;
   resetData: (options?: { silent?: boolean }) => void;
   migrateAugustDataToSeptember: (force?: boolean) => void;
   migrateSeptemberDataToAugust: (force?: boolean) => void;
@@ -453,7 +472,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const saved = safeStorage.getItem('masarifi_app_pin');
     return Boolean(saved && saved.length === 4);
   });
+  const [autoLockMinutes, setAutoLockMinutesState] = useState<number>(() => {
+    const raw = Number(safeStorage.getItem('masarifi_auto_lock_minutes'));
+    return [0, 1, 5, 15].includes(raw) ? raw : 5;
+  });
+  const setAutoLockMinutes = useCallback((minutes: number) => {
+    const safeVal = [0, 1, 5, 15].includes(minutes) ? minutes : 5;
+    setAutoLockMinutesState(safeVal);
+    safeStorage.setItem('masarifi_auto_lock_minutes', String(safeVal));
+  }, []);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(() => {
+    return safeStorage.getItem('masarifi_last_backup_at') || null;
+  });
+  const recordBackupNow = useCallback((iso?: string) => {
+    const ts = iso || new Date().toISOString();
+    setLastBackupAt(ts);
+    safeStorage.setItem('masarifi_last_backup_at', ts);
+  }, []);
+  const [hideBalances, setHideBalances] = useState<boolean>(() => {
+    return safeStorage.getItem('masarifi_hide_balances') === 'true';
+  });
+  const toggleHideBalances = useCallback(() => {
+    setHideBalances((prev) => {
+      const next = !prev;
+      safeStorage.setItem('masarifi_hide_balances', String(next));
+      return next;
+    });
+  }, []);
   const isPinSet = Boolean(appPin);
+  const lockApp = useCallback(() => {
+    if (appPin) {
+      setIsLocked(true);
+    }
+  }, [appPin]);
   const setAppPin = useCallback(async (pin: string | null): Promise<boolean> => {
     if (pin === null) {
       setAppPinState(null);
@@ -1062,6 +1113,152 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toast.success('تم التحويل بين الحسابات بنجاح');
   };
 
+  const reconcileAccount = async (
+    id: string,
+    actualBalance: number,
+    note?: string,
+    options?: {
+      date?: string;
+      categoryId?: string;
+      paymentMethod?: Expense['paymentMethod'];
+      logAdjustment?: boolean;
+    }
+  ) => {
+    const target = accounts.find(a => a.id === id);
+    if (!target || !Number.isFinite(actualBalance)) return;
+
+    const round3 = (n: number) => Math.round(n * 1000) / 1000;
+    const prevBalance = round3(Number(target.balance || 0));
+    const roundedActual = round3(actualBalance);
+    const diff = round3(roundedActual - prevBalance);
+
+    if (Math.abs(diff) < 0.0005) {
+      toast.success('الرصيد مطابق تماماً، لا يوجد فرق للتسوية');
+      return;
+    }
+
+    const logAdjustment = options?.logAdjustment !== false;
+    const recordDate = options?.date && /^\d{4}-\d{2}-\d{2}$/.test(options.date)
+      ? options.date
+      : new Date().toISOString().split('T')[0];
+    const cleanNote = note?.trim();
+    const auditTrail = `(من ${prevBalance.toFixed(3)} إلى ${roundedActual.toFixed(3)})`;
+    const inferPaymentMethod = (): Expense['paymentMethod'] => {
+      if (options?.paymentMethod) return options.paymentMethod;
+      const hint = `${target.name} ${target.icon || ''}`.toLowerCase();
+      if (hint.includes('بطاقة') || hint.includes('card') || hint.includes('بنك') || hint.includes('building')) return 'card';
+      if (hint.includes('تحويل') || hint.includes('d17') || hint.includes('smartphone')) return 'transfer';
+      return 'cash';
+    };
+
+    setAccounts(prev => prev.map(a => (a.id === id ? { ...a, balance: roundedActual } : a)));
+
+    if (!logAdjustment) {
+      showUndoToast(`تم تعديل رصيد "${target.name}" إلى ${roundedActual.toFixed(3)} ${currency}`, () => {
+        setAccounts(prev => prev.map(a => (a.id === id ? { ...a, balance: prevBalance } : a)));
+        toast.success('تم التراجع عن تعديل الرصيد');
+      });
+      return;
+    }
+
+    if (diff > 0) {
+      const incId = `inc-rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const adjustmentIncome: Income = {
+        id: incId,
+        source: `تسوية رصيد (${target.name})`,
+        amount: diff,
+        accountId: id,
+        date: recordDate,
+        createdAt: new Date().toISOString(),
+        note: cleanNote
+          ? `تسوية رصيد — ${cleanNote} ${auditTrail}`
+          : `فارق زيادة — تسوية الرصيد الفعلي ${auditTrail}`,
+      };
+      setIncome(prev => [adjustmentIncome, ...prev]);
+
+      showUndoToast(`تمت تسوية "${target.name}" وتسجيل دخل (+${diff.toFixed(3)} ${currency})`, () => {
+        setAccounts(prev => prev.map(a => (a.id === id ? { ...a, balance: prevBalance } : a)));
+        setIncome(prev => prev.filter(i => i.id !== incId));
+        toast.success('تم التراجع عن تسوية الرصيد');
+      });
+    } else {
+      const expId = `exp-rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const absDiff = Math.abs(diff);
+      const selectedCat =
+        (options?.categoryId && categories.find(c => c.id === options.categoryId)) ||
+        categories.find(c => c.name.includes('أخرى') || c.name.includes('متفرقات')) ||
+        categories.find(c => c.type !== 'saving') ||
+        categories[0];
+
+      const adjustmentExpense: Expense = {
+        id: expId,
+        amount: absDiff,
+        categoryId: selectedCat?.id || 'other',
+        accountId: id,
+        date: recordDate,
+        note: cleanNote
+          ? `تسوية رصيد — ${cleanNote} ${auditTrail}`
+          : `فارق نقص — تسوية الرصيد الفعلي (${target.name}) ${auditTrail}`,
+        paymentMethod: inferPaymentMethod(),
+        createdAt: new Date().toISOString(),
+      };
+      setExpenses(prev => [adjustmentExpense, ...prev]);
+
+      showUndoToast(`تمت تسوية "${target.name}" وتسجيل مصروف (-${absDiff.toFixed(3)} ${currency})`, () => {
+        setAccounts(prev => prev.map(a => (a.id === id ? { ...a, balance: prevBalance } : a)));
+        setExpenses(prev => prev.filter(e => e.id !== expId));
+        toast.success('تم التراجع عن تسوية الرصيد');
+      });
+    }
+  };
+
+  const splitExpense = async (
+    expenseId: string,
+    parts: { categoryId: string; amount: number; subcategoryId?: string; note?: string }[]
+  ) => {
+    const original = expenses.find(e => e.id === expenseId);
+    if (!original || parts.length < 2) return;
+
+    const validParts = parts
+      .map(p => ({ ...p, amount: Number(Number(p.amount).toFixed(3)) }))
+      .filter(p => p.categoryId && Number.isFinite(p.amount) && p.amount > 0);
+
+    if (validParts.length < 2) {
+      toast.error('يرجى إدخال جزأين صالحين على الأقل');
+      return;
+    }
+
+    const totalSplit = Number(validParts.reduce((sum, p) => sum + p.amount, 0).toFixed(3));
+    if (Math.abs(totalSplit - original.amount) > 0.002) {
+      toast.error('يجب أن يساوي مجموع الأجزاء قيمة العملية الأصلية');
+      return;
+    }
+
+    const nowTs = Date.now();
+    const newExpenses: Expense[] = validParts.map((part, idx) => ({
+      id: `exp-split-${nowTs}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+      amount: part.amount,
+      categoryId: part.categoryId,
+      subcategoryId: part.subcategoryId || undefined,
+      accountId: original.accountId,
+      date: original.date,
+      note: part.note?.trim() || (original.note ? `${original.note} (جزء ${idx + 1})` : `عملية مقسمة (جزء ${idx + 1})`),
+      paymentMethod: original.paymentMethod,
+      createdAt: new Date(nowTs + idx).toISOString(),
+    }));
+    const newIds = new Set(newExpenses.map(e => e.id));
+
+    setExpenses(prev => [...newExpenses, ...prev.filter(e => e.id !== expenseId)]);
+
+    showUndoToast(`تم تقسيم العملية إلى ${newExpenses.length} فئات`, () => {
+      setExpenses(prev => {
+        const cleaned = prev.filter(e => !newIds.has(e.id));
+        return cleaned.some(e => e.id === original.id) ? cleaned : [original, ...cleaned];
+      });
+      toast.success('تمت استعادة العملية الأصلية قبل التقسيم');
+    });
+  };
+
   const addDebt = async (debt: Omit<Debt, 'id'>) => {
     const newDebt: Debt = { ...debt, id: 'debt-' + Date.now() };
     setDebts(prev => [newDebt, ...prev]);
@@ -1298,16 +1495,57 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         a.click();
         URL.revokeObjectURL(url);
       }
+      recordBackupNow();
       toast.success('تم تصدير البيانات بنجاح');
     } catch {
       toast.error('تعذر تصدير البيانات');
     }
   };
 
-  const importData = (jsonString: string) => {
+  const importData = (jsonString: string, options?: { mode?: 'replace' | 'merge' }): boolean => {
+    const mode = options?.mode === 'merge' ? 'merge' : 'replace';
+    const mergeByKey = <T extends Record<string, any>>(current: T[], incoming: T[], keyField = 'id'): T[] => {
+      const seen = new Set(current.map((item) => item?.[keyField]).filter(Boolean));
+      const added = incoming.filter((item) => {
+        const key = item?.[keyField];
+        if (!key) return true;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      return [...current, ...added];
+    };
+
     try {
       const parsed = JSON.parse(jsonString);
       if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON');
+
+      const incomingGamaeya = Array.isArray(parsed.gamaeyaList)
+        ? parsed.gamaeyaList
+        : Array.isArray(parsed.gamaeyas)
+        ? parsed.gamaeyas
+        : null;
+
+      if (mode === 'merge') {
+        if (Array.isArray(parsed.expenses)) setExpenses((prev) => mergeByKey(prev, parsed.expenses));
+        if (Array.isArray(parsed.income)) setIncome((prev) => mergeByKey(prev, parsed.income));
+        if (Array.isArray(parsed.categories) && parsed.categories.length > 0) {
+          setCategories((prev) => mergeByKey(prev, parsed.categories));
+        }
+        if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0) {
+          setAccounts((prev) => mergeByKey(prev, parsed.accounts));
+        }
+        if (Array.isArray(parsed.budgets)) setBudgets((prev) => mergeByKey(prev, parsed.budgets, 'month'));
+        if (Array.isArray(parsed.goals)) setGoals((prev) => mergeByKey(prev, parsed.goals));
+        if (Array.isArray(parsed.debts)) setDebts((prev) => mergeByKey(prev, parsed.debts));
+        if (incomingGamaeya) setGamaeyaList((prev) => mergeByKey(prev, incomingGamaeya));
+        if (Array.isArray(parsed.recurringExpenses)) {
+          setRecurringExpenses((prev) => mergeByKey(prev, parsed.recurringExpenses));
+        }
+        toast.success('تم دمج النسخة الاحتياطية مع بياناتك بنجاح');
+        return true;
+      }
+
       if (Array.isArray(parsed.expenses)) setExpenses(parsed.expenses);
       if (Array.isArray(parsed.income)) setIncome(parsed.income);
       if (Array.isArray(parsed.categories) && parsed.categories.length > 0) setCategories(parsed.categories);
@@ -1315,8 +1553,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (Array.isArray(parsed.budgets)) setBudgets(parsed.budgets);
       if (Array.isArray(parsed.goals)) setGoals(parsed.goals);
       if (Array.isArray(parsed.debts)) setDebts(parsed.debts);
-      if (Array.isArray(parsed.gamaeyaList)) setGamaeyaList(parsed.gamaeyaList);
-      else if (Array.isArray(parsed.gamaeyas)) setGamaeyaList(parsed.gamaeyas);
+      if (incomingGamaeya) setGamaeyaList(incomingGamaeya);
       if (Array.isArray(parsed.recurringExpenses)) setRecurringExpenses(parsed.recurringExpenses);
       if (typeof parsed.currency === 'string' && parsed.currency) setCurrency(parsed.currency);
       if (typeof parsed.userName === 'string' && parsed.userName.trim()) setUserName(parsed.userName);
@@ -1332,8 +1569,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (isFontScaleId(parsed.fontScale)) setFontScale(parsed.fontScale);
       if (isDensityId(parsed.density)) setDensity(parsed.density);
       toast.success('تم استيراد البيانات بنجاح');
+      return true;
     } catch {
       toast.error('ملف النسخة الاحتياطية غير صالح');
+      return false;
     }
   };
 
@@ -1452,6 +1691,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toggleOfflineMode,
     isPinSet,
     isLocked,
+    lockApp,
+    autoLockMinutes,
+    setAutoLockMinutes,
+    lastBackupAt,
+    recordBackupNow,
+    hideBalances,
+    toggleHideBalances,
     setAppPin,
     verifyAppPin,
     user,
@@ -1483,6 +1729,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updateAccount,
     deleteAccount,
     transferAccount,
+    reconcileAccount,
+    splitExpense,
     addDebt,
     addDebtPayment,
     toggleDebtPaid,
@@ -1517,7 +1765,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     darkTone, setDarkTone, fontScale, setFontScale, density, setDensity, resetAppearance,
     userName, setUserName, achievements, bestStreak, autoRoundUpSetting, updateAutoRoundUpSetting,
     activeChallenge, updateActiveChallenge, offlineMode, toggleOfflineMode,
-    isPinSet, isLocked, setAppPin, verifyAppPin, user, isAuthReady,
+    isPinSet, isLocked, lockApp, autoLockMinutes, setAutoLockMinutes, lastBackupAt, recordBackupNow, hideBalances, toggleHideBalances, setAppPin, verifyAppPin, user, isAuthReady,
     isAddModalOpen, editingExpense, initialGoalId, dailyBudget, setDailyBudget,
     rollingBudgetEnabled, setRollingBudgetEnabled, firstDayOfMonth, notifications, aiInsights, resetData
   ]);

@@ -19,9 +19,10 @@ import RecurringExpensesList from '../components/recurring/RecurringExpensesList
 import GamaeyaForm from '../components/recurring/GamaeyaForm';
 import GamaeyaTracker from '../components/recurring/GamaeyaTracker';
 import DebtsSection from '../components/recurring/DebtsSection';
+import ObligationsCalendar from '../components/recurring/ObligationsCalendar';
 
-type ObligationsTab = 'recurring' | 'debts' | 'gamaeya';
-const VALID_OBLIGATIONS_TABS: ObligationsTab[] = ['recurring', 'debts', 'gamaeya'];
+type ObligationsTab = 'recurring' | 'calendar' | 'debts' | 'gamaeya';
+const VALID_OBLIGATIONS_TABS: ObligationsTab[] = ['recurring', 'calendar', 'debts', 'gamaeya'];
 
 const RecurringExpenses = () => {
   const { 
@@ -353,7 +354,7 @@ const RecurringExpenses = () => {
               {isAddingDebt ? <X size={14} /> : <Plus size={14} />}
               <span>{isAddingDebt ? 'إلغاء' : 'إضافة دين جديد'}</span>
             </motion.button>
-          ) : (
+          ) : activeTab === 'gamaeya' ? (
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
@@ -370,46 +371,59 @@ const RecurringExpenses = () => {
               {isAddingGamaeya ? <X size={14} /> : <Plus size={14} />}
               <span>{isAddingGamaeya ? 'إلغاء' : 'إنشاء جمعية جديدة'}</span>
             </motion.button>
-          )
+          ) : null
         }
       />
 
       {/* Tab Switcher */}
       <motion.div 
         variants={itemVariants}
-        className="flex bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl max-w-2xl mx-auto relative z-10 shadow-sm border border-slate-200/50 dark:border-slate-700/50 gap-1"
+        className="flex bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl max-w-3xl mx-auto relative z-10 shadow-sm border border-slate-200/50 dark:border-slate-700/50 gap-1 overflow-x-auto no-scrollbar"
       >
         <button
           type="button"
           onClick={() => { hapticFeedback('light'); setActiveTab('recurring'); }}
           className={cn(
-            "flex-1 py-2.5 px-2 text-xs md:text-sm font-semibold rounded-xl transition-all cursor-pointer select-none text-center flex items-center justify-center gap-1.5",
+            "flex-1 min-w-[92px] py-2.5 px-2 text-xs md:text-sm font-semibold rounded-xl transition-all cursor-pointer select-none text-center flex items-center justify-center gap-1.5 whitespace-nowrap",
             activeTab === 'recurring'
               ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm font-black"
               : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
           )}
         >
           <Receipt size={14} className="shrink-0" />
-          <span>الفواتير المتكررة</span>
+          <span>الفواتير</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { hapticFeedback('light'); setActiveTab('calendar'); }}
+          className={cn(
+            "flex-1 min-w-[92px] py-2.5 px-2 text-xs md:text-sm font-semibold rounded-xl transition-all cursor-pointer select-none text-center flex items-center justify-center gap-1.5 whitespace-nowrap",
+            activeTab === 'calendar'
+              ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm font-black"
+              : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+          )}
+        >
+          <Calendar size={14} className="shrink-0" />
+          <span>التقويم</span>
         </button>
         <button
           type="button"
           onClick={() => { hapticFeedback('light'); setActiveTab('debts'); }}
           className={cn(
-            "flex-1 py-2.5 px-2 text-xs md:text-sm font-semibold rounded-xl transition-all cursor-pointer select-none text-center flex items-center justify-center gap-1.5",
+            "flex-1 min-w-[92px] py-2.5 px-2 text-xs md:text-sm font-semibold rounded-xl transition-all cursor-pointer select-none text-center flex items-center justify-center gap-1.5 whitespace-nowrap",
             activeTab === 'debts'
               ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm font-black"
               : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
           )}
         >
           <HandCoins size={14} className="shrink-0" />
-          <span>الديون والقروض</span>
+          <span>الديون</span>
         </button>
         <button
           type="button"
           onClick={() => { hapticFeedback('light'); setActiveTab('gamaeya'); }}
           className={cn(
-            "flex-1 py-2.5 px-2 text-xs md:text-sm font-semibold rounded-xl transition-all cursor-pointer select-none text-center flex items-center justify-center gap-1.5",
+            "flex-1 min-w-[92px] py-2.5 px-2 text-xs md:text-sm font-semibold rounded-xl transition-all cursor-pointer select-none text-center flex items-center justify-center gap-1.5 whitespace-nowrap",
             activeTab === 'gamaeya'
               ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm font-black"
               : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
@@ -419,6 +433,12 @@ const RecurringExpenses = () => {
           <span>الجمعيات</span>
         </button>
       </motion.div>
+
+      {activeTab === 'calendar' && (
+        <motion.div variants={itemVariants} className="px-1 sm:px-2">
+          <ObligationsCalendar />
+        </motion.div>
+      )}
 
       {activeTab === 'recurring' && (
         <>

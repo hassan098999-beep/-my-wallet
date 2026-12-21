@@ -22,7 +22,44 @@ import FinancialHealthPage from './pages/FinancialHealth';
 import MonthlyReport from './pages/MonthlyReport';
 
 function AppContent() {
-  const { isLocked } = useAppContext();
+  const { isLocked, isPinSet, autoLockMinutes, lockApp } = useAppContext();
+
+  useEffect(() => {
+    if (!isPinSet || isLocked || autoLockMinutes <= 0) return;
+
+    const timeoutMs = autoLockMinutes * 60 * 1000;
+    let lastActivity = Date.now();
+    let timerId: number;
+
+    const resetTimer = () => {
+      lastActivity = Date.now();
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        lockApp();
+      }, timeoutMs);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (Date.now() - lastActivity >= timeoutMs) {
+          lockApp();
+        } else {
+          resetTimer();
+        }
+      }
+    };
+
+    resetTimer();
+    const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((evt) => window.addEventListener(evt, resetTimer, { passive: true }));
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearTimeout(timerId);
+      events.forEach((evt) => window.removeEventListener(evt, resetTimer));
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isPinSet, isLocked, autoLockMinutes, lockApp]);
 
   if (isLocked) {
     return <LockScreen />;
