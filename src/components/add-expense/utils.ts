@@ -246,6 +246,9 @@ export const loadPinnedTemplates = (): QuickExpenseTemplate[] => {
 
 export const savePinnedTemplates = (templates: QuickExpenseTemplate[]): void => {
   safeStorage.setItem(QUICK_TEMPLATES_STORAGE_KEY, JSON.stringify(templates));
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('masarifi:quickTemplatesChanged', { detail: templates }));
+  }
 };
 
 export const buildFrequentPresets = (

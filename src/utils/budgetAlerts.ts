@@ -47,7 +47,7 @@ export const DEFAULT_BUDGET_ALERT_SETTINGS: CategoryBudgetAlertSettings = {
   browserNotifications: true,
 };
 
-export const BUDGET_ALERT_THRESHOLD_OPTIONS = [70, 75, 80, 85, 90] as const;
+export const BUDGET_ALERT_THRESHOLD_OPTIONS = [60, 70, 75, 80, 85, 90, 95] as const;
 
 const SETTINGS_KEY = 'masarifi_category_budget_alert_settings';
 const FIRED_KEY = 'masarifi_category_budget_alerts_fired';

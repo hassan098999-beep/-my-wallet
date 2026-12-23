@@ -83,10 +83,22 @@ export const RecurringNotificationManager: React.FC = () => {
     }
   }, [isEnabled, permission, upcomingDueItems, currency, categories, todayMs]);
 
+  useEffect(() => {
+    const handleSync = () => {
+      setIsEnabled(localStorage.getItem('masarifi_recurring_notifications_enabled') !== 'false');
+      setIsPaceEnabled(localStorage.getItem('masarifi_pace_alerts_enabled') !== 'false');
+      const saved = localStorage.getItem('masarifi_recurring_notice_days');
+      setNoticeDays(saved ? parseInt(saved, 10) : 1);
+    };
+    window.addEventListener('masarifi:recurringSettingsChanged', handleSync);
+    return () => window.removeEventListener('masarifi:recurringSettingsChanged', handleSync);
+  }, []);
+
   const handleToggleEnable = (value: boolean) => {
     hapticFeedback('light');
     setIsEnabled(value);
     localStorage.setItem('masarifi_recurring_notifications_enabled', value ? 'true' : 'false');
+    window.dispatchEvent(new CustomEvent('masarifi:recurringSettingsChanged'));
     toast.success(value ? 'تم تفعيل إشعارات التذكير للمصاريف المتكررة' : 'تم إيقاف إشعارات المصاريف المتكررة');
   };
 
@@ -94,6 +106,7 @@ export const RecurringNotificationManager: React.FC = () => {
     hapticFeedback('light');
     setIsPaceEnabled(value);
     localStorage.setItem('masarifi_pace_alerts_enabled', value ? 'true' : 'false');
+    window.dispatchEvent(new CustomEvent('masarifi:recurringSettingsChanged'));
     toast.success(value ? 'تم تفعيل تنبيهات وتيرة وسرعة الإنفاق اليومي ⚡' : 'تم إيقاف تنبيهات وتيرة الإنفاق');
   };
 
@@ -101,6 +114,7 @@ export const RecurringNotificationManager: React.FC = () => {
     hapticFeedback('light');
     setNoticeDays(days);
     localStorage.setItem('masarifi_recurring_notice_days', days.toString());
+    window.dispatchEvent(new CustomEvent('masarifi:recurringSettingsChanged'));
     toast.success(`سيتم تذكيرك قبل ${days === 0 ? 'نفس اليوم' : days === 1 ? 'يوم واحد' : `${days} أيام`}`);
   };
 
@@ -258,12 +272,14 @@ export const RecurringNotificationManager: React.FC = () => {
             وقت التذكير قبل موعد استحقاق الفواتير:
           </span>
 
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
             {[
               { days: 0, label: 'في اليوم' },
               { days: 1, label: 'قبل يوم' },
               { days: 2, label: 'قبل يومين' },
-              { days: 3, label: 'قبل 3 أيام' }
+              { days: 3, label: 'قبل 3 أيام' },
+              { days: 5, label: 'قبل 5 أيام' },
+              { days: 7, label: 'قبل أسبوع' }
             ].map(opt => (
               <button
                 key={opt.days}

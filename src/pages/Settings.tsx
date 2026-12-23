@@ -12,6 +12,8 @@ import {
   Info,
   Loader2,
   Palette,
+  Zap,
+  Bell,
 } from 'lucide-react';
 import { useAppContext } from '../store/AppContext';
 import CategoryManager from './settings/CategoryManager';
@@ -20,10 +22,12 @@ import DataManager from './settings/DataManager';
 import AIManager from './settings/AIManager';
 import ProfileManager from './settings/ProfileManager';
 import AppearanceManager from './settings/AppearanceManager';
+import QuickTemplatesManager from './settings/QuickTemplatesManager';
+import AlertsManager from './settings/AlertsManager';
 import PageHeader from '../components/ui/PageHeader';
 
-type SettingsTab = 'profile' | 'appearance' | 'categories' | 'accounts' | 'data' | 'ai';
-const VALID_TABS: SettingsTab[] = ['profile', 'appearance', 'categories', 'accounts', 'data', 'ai'];
+type SettingsTab = 'profile' | 'appearance' | 'categories' | 'accounts' | 'templates' | 'alerts' | 'data' | 'ai';
+const VALID_TABS: SettingsTab[] = ['profile', 'appearance', 'categories', 'accounts', 'templates', 'alerts', 'data', 'ai'];
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -64,6 +68,20 @@ const TABS = [
     icon: Wallet,
     description: 'إدارة الحسابات البنكية والمحفظة النقدية',
     badgeColor: 'bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400',
+  },
+  {
+    id: 'templates' as const,
+    name: 'القوالب السريعة',
+    icon: Zap,
+    description: 'إنشاء وتعديل قوالب المصاريف اليومية المعتادة',
+    badgeColor: 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400',
+  },
+  {
+    id: 'alerts' as const,
+    name: 'التنبيهات والتذكير',
+    icon: Bell,
+    description: 'نسب تنبيه الميزانية وأيام التذكير بالاستحقاق',
+    badgeColor: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400',
   },
   {
     id: 'data' as const,
@@ -129,6 +147,10 @@ const Settings = () => {
         return 'شخصي';
       case 'appearance':
         return 'مخصص';
+      case 'templates':
+        return 'سريع';
+      case 'alerts':
+        return 'تلقائي';
       default:
         return 'ذكي';
     }
@@ -327,6 +349,8 @@ const Settings = () => {
               {activeTab === 'appearance' && <AppearanceManager />}
               {activeTab === 'categories' && <CategoryManager embedded />}
               {activeTab === 'accounts' && <AccountManager />}
+              {activeTab === 'templates' && <QuickTemplatesManager />}
+              {activeTab === 'alerts' && <AlertsManager />}
               {activeTab === 'data' && <DataManager />}
               {activeTab === 'ai' && <AIManager />}
             </motion.div>

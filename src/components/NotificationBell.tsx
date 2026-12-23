@@ -100,13 +100,17 @@ const NotificationBell = () => {
   const [browserPermission, setBrowserPermission] = useState<BrowserNotificationPermission>(() =>
     getBrowserNotificationPermission()
   );
+  const [recurringSettingsVersion, setRecurringSettingsVersion] = useState(0);
 
   useEffect(() => {
     const unsubSettings = subscribeBudgetAlertSettings(setAlertSettings);
     const unsubDismissed = subscribeDismissedCategoryAlerts(setDismissedCatAlerts);
+    const handleRecurringChange = () => setRecurringSettingsVersion((v) => v + 1);
+    window.addEventListener('masarifi:recurringSettingsChanged', handleRecurringChange);
     return () => {
       unsubSettings();
       unsubDismissed();
+      window.removeEventListener('masarifi:recurringSettingsChanged', handleRecurringChange);
     };
   }, []);
 
@@ -245,7 +249,7 @@ const NotificationBell = () => {
           createdAt: re.nextDate,
         };
       });
-  }, [recurringExpenses, currency]);
+  }, [recurringExpenses, currency, recurringSettingsVersion]);
 
   // 5. Sunday weekly summary comparisons
   const weeklySummaryAlert = useMemo<BellNotificationItem | null>(() => {

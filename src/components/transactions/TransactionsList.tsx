@@ -169,18 +169,23 @@ export const TransactionsList: React.FC<TransactionsListProps> = ({
             </button>
           )}
 
-          {isSelectionMode && onSelectAllVisible && visibleTransactions.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                hapticFeedback("light");
-                onSelectAllVisible();
-              }}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-800/50 hover:bg-indigo-100 transition-colors cursor-pointer"
-            >
-              تحديد الكل
-            </button>
-          )}
+          {isSelectionMode && onSelectAllVisible && visibleTransactions.length > 0 && (() => {
+            const allVisibleSelected = visibleTransactions.every((t) =>
+              selectedKeys?.has(`${t.type}-${t.id}`)
+            );
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  hapticFeedback("light");
+                  onSelectAllVisible();
+                }}
+                className="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-800/50 hover:bg-indigo-100 transition-colors cursor-pointer"
+              >
+                {allVisibleSelected ? "إلغاء الكل" : "تحديد الكل"}
+              </button>
+            );
+          })()}
 
           <span className="px-3 py-1 rounded-full text-xs md:text-sm font-semibold bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700/60 font-mono">
             {filteredTransactions.length} <span className="font-sans">عملية</span>

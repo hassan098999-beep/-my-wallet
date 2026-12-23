@@ -22,6 +22,7 @@ import { SplitExpenseModal } from "../components/transactions/SplitExpenseModal"
 import { QuickEditAmountModal } from "../components/transactions/QuickEditAmountModal";
 import { DeleteConfirmModal } from "../components/transactions/DeleteConfirmModal";
 import { ExportReportModal } from "../components/ExportReportModal";
+import { BulkActionsBar } from "../components/transactions/BulkActionsBar";
 import IncomePage from "./settings/Income";
 
 const Transactions = () => {
@@ -63,6 +64,9 @@ const Transactions = () => {
     currency,
     updateExpense,
     deleteExpense,
+    bulkUpdateExpenses,
+    bulkUpdateIncome,
+    bulkDeleteTransactions,
     updateIncome,
     deleteIncome,
     addExpense,
@@ -670,17 +674,97 @@ const Transactions = () => {
     return all.filter((t) => selectedKeys.has(`${t.type}-${t.id}`));
   }, [selectedKeys, expenses, income]);
 
+  const selectedExpenses = useMemo(
+    () => selectedTransactionsToDelete.filter((t) => t.type === "expense"),
+    [selectedTransactionsToDelete]
+  );
+
+  const selectedTotalAmount = useMemo(
+    () =>
+      selectedTransactionsToDelete.reduce(
+        (sum, t) => sum + (Number(t.amount) || 0),
+        0
+      ),
+    [selectedTransactionsToDelete]
+  );
+
+  const exportTransactionsCsv = (rows: any[], fileLabel: string) => {
+    if (rows.length === 0) {
+      toast.error("لا توجد عمليات للتصدير");
+      return;
+    }
+    try {
+      const header = ["التاريخ", "النوع", "المبلغ", "الفئة / المصدر", "الحساب", "طريقة الدفع", "ملاحظة"];
+      const csvRows = rows.map((t) => {
+        const isExpense = t.type === "expense";
+        const catOrSource = isExpense
+          ? categories.find((c) => c.id === t.categoryId)?.name || t.categoryId
+          : t.source || "دخل";
+        const accName = accounts.find((a) => a.id === t.accountId)?.name || "";
+        const payLabel = isExpense ? getPaymentLabel(t.paymentMethod) : "إيداع";
+        return [
+          t.date,
+          isExpense ? "مصروف" : "دخل",
+          Number(t.amount || 0).toFixed(3),
+          catOrSource,
+          accName,
+          payLabel,
+          t.note || "",
+        ]
+          .map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`)
+          .join(",");
+      });
+      const csv = "\uFEFF" + [header.join(","), ...csvRows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const dateStamp = new Date().toISOString().split("T")[0];
+      a.download = `masarifi-${fileLabel}-${dateStamp}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      hapticFeedback("success");
+      toast.success(`تم تصدير ${rows.length} عملية إلى CSV`);
+    } catch {
+      toast.error("تعذر تصدير الملف");
+    }
+  };
+
+  const handleBulkChangeCategory = async (categoryId: string) => {
+    const expIds = selectedExpenses.map((t) => t.id);
+    if (expIds.length === 0) return;
+    await bulkUpdateExpenses(expIds, { categoryId, subcategoryId: undefined });
+    const catName = categories.find((c) => c.id === categoryId)?.name || "الفئة الجديدة";
+    toast.success(`تم نقل ${expIds.length} مصروف إلى "${catName}"`);
+    setSelectedKeys(new Set());
+    setIsSelectionMode(false);
+  };
+
+  const handleBulkChangeAccount = async (accountId: string) => {
+    const expIds = selectedTransactionsToDelete
+      .filter((t) => t.type === "expense")
+      .map((t) => t.id);
+    const incIds = selectedTransactionsToDelete
+      .filter((t) => t.type === "income")
+      .map((t) => t.id);
+    if (expIds.length > 0) await bulkUpdateExpenses(expIds, { accountId });
+    if (incIds.length > 0) await bulkUpdateIncome(incIds, { accountId });
+    const accName = accounts.find((a) => a.id === accountId)?.name || "الحساب الجديد";
+    toast.success(`تم نقل ${expIds.length + incIds.length} عملية إلى "${accName}"`);
+    setSelectedKeys(new Set());
+    setIsSelectionMode(false);
+  };
+
   const handleBulkDelete = async () => {
     if (selectedTransactionsToDelete.length === 0) return;
     try {
-      for (const item of selectedTransactionsToDelete) {
-        if (item.type === "expense") {
-          await deleteExpense(item.id);
-        } else {
-          await deleteIncome(item.id);
-        }
-      }
-      toast.success(`تم حذف ${selectedTransactionsToDelete.length} عملية بنجاح`);
+      const expIds = selectedTransactionsToDelete
+        .filter((t) => t.type === "expense")
+        .map((t) => t.id);
+      const incIds = selectedTransactionsToDelete
+        .filter((t) => t.type === "income")
+        .map((t) => t.id);
+      await bulkDeleteTransactions(expIds, incIds);
       setSelectedKeys(new Set());
       setShowBulkDeleteConfirm(false);
       setIsSelectionMode(false);
@@ -824,6 +908,17 @@ const Transactions = () => {
                 <Download size={16} />
                 <span>تصدير PDF / Excel</span>
               </button>
+              {activeTab === "all" && (
+                <button
+                  type="button"
+                  onClick={() => exportTransactionsCsv(filteredTransactions, "filtered")}
+                  disabled={filteredTransactions.length === 0}
+                  className="flex-1 md:flex-none flex items-center justify-center gap-1.5 px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-400 text-slate-800 dark:text-slate-100 font-bold text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Download size={15} className="text-emerald-600 dark:text-emerald-400" />
+                  <span>تصدير CSV ({filteredTransactions.length})</span>
+                </button>
+              )}
               <Link
                 to="/settings?tab=data"
                 className="btn-secondary flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-3 rounded-2xl cursor-pointer"
@@ -1112,46 +1207,22 @@ const Transactions = () => {
         />
       </motion.div>
 
-      {/* Fixed Floating Action Bar for Bulk Selection */}
-      <AnimatePresence>
-        {activeTab === "all" && isSelectionMode && selectedKeys.size > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 50, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 50, scale: 0.95 }}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 dark:bg-slate-900/95 text-white shadow-2xl border border-slate-700/80 backdrop-blur-xl rounded-2xl px-5 py-3 flex items-center gap-3 md:gap-4 max-w-[90vw] sm:max-w-md"
-          >
-            <div className="text-xs md:text-sm font-bold text-slate-200 whitespace-nowrap">
-              محدد: <span className="text-indigo-400 font-mono text-base">{selectedKeys.size}</span>
-            </div>
-
-            <div className="h-5 w-px bg-slate-700" />
-
-            <button
-              type="button"
-              onClick={() => {
-                hapticFeedback("light");
-                setSelectedKeys(new Set());
-              }}
-              className="px-3 py-2 rounded-xl text-xs md:text-sm font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              إلغاء التحديد
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                hapticFeedback("medium");
-                setShowBulkDeleteConfirm(true);
-              }}
-              className="px-4 py-2 rounded-xl text-xs md:text-sm font-bold bg-rose-500 hover:bg-rose-600 text-white shadow-md shadow-rose-500/20 transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <Trash size={15} />
-              <span>حذف المحدد ({selectedKeys.size})</span>
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <BulkActionsBar
+        isVisible={activeTab === "all" && isSelectionMode && selectedKeys.size > 0}
+        selectedCount={selectedKeys.size}
+        selectedExpensesCount={selectedExpenses.length}
+        selectedTotalAmount={selectedTotalAmount}
+        currency={currency}
+        categories={categories}
+        accounts={accounts}
+        onClearSelection={() => setSelectedKeys(new Set())}
+        onChangeCategory={handleBulkChangeCategory}
+        onChangeAccount={handleBulkChangeAccount}
+        onExportSelected={() =>
+          exportTransactionsCsv(selectedTransactionsToDelete, "selected")
+        }
+        onDeleteSelected={() => setShowBulkDeleteConfirm(true)}
+      />
     </div>
   );
 };

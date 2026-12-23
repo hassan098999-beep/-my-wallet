@@ -117,6 +117,9 @@ interface AppContextType {
   addExpense: (exp: Omit<Expense, 'id'>) => Promise<void>;
   updateExpense: (id: string, updates: Partial<Expense>) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
+  bulkUpdateExpenses: (ids: string[], updates: Partial<Expense>) => Promise<void>;
+  bulkUpdateIncome: (ids: string[], updates: Partial<Income>) => Promise<void>;
+  bulkDeleteTransactions: (expenseIds: string[], incomeIds: string[]) => Promise<void>;
   addIncome: (inc: Omit<Income, 'id' | 'createdAt'> & { createdAt?: string }) => Promise<void>;
   updateIncome: (id: string, updates: Partial<Income>) => Promise<void>;
   deleteIncome: (id: string) => Promise<void>;
@@ -853,6 +856,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else {
       toast.success('تم حذف الدخل');
     }
+  };
+
+  const bulkUpdateExpenses = async (ids: string[], updates: Partial<Expense>) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    setExpenses(prev => prev.map(e => (idSet.has(e.id) ? { ...e, ...updates } : e)));
+  };
+
+  const bulkUpdateIncome = async (ids: string[], updates: Partial<Income>) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    setIncome(prev => prev.map(i => (idSet.has(i.id) ? { ...i, ...updates } : i)));
+  };
+
+  const bulkDeleteTransactions = async (expenseIds: string[], incomeIds: string[]) => {
+    const expIdSet = new Set(expenseIds);
+    const incIdSet = new Set(incomeIds);
+    const removedExpenses = expenses.filter(e => expIdSet.has(e.id));
+    const removedIncome = income.filter(i => incIdSet.has(i.id));
+    const totalCount = removedExpenses.length + removedIncome.length;
+    if (totalCount === 0) return;
+
+    if (expIdSet.size > 0) {
+      setExpenses(prev => prev.filter(e => !expIdSet.has(e.id)));
+    }
+    if (incIdSet.size > 0) {
+      setIncome(prev => prev.filter(i => !incIdSet.has(i.id)));
+    }
+
+    showUndoToast(`تم حذف ${totalCount} عملية`, () => {
+      if (removedExpenses.length > 0) {
+        setExpenses(prev => {
+          const existing = new Set(prev.map(e => e.id));
+          const restored = removedExpenses.filter(e => !existing.has(e.id));
+          return restored.length > 0 ? [...restored, ...prev] : prev;
+        });
+      }
+      if (removedIncome.length > 0) {
+        setIncome(prev => {
+          const existing = new Set(prev.map(i => i.id));
+          const restored = removedIncome.filter(i => !existing.has(i.id));
+          return restored.length > 0 ? [...restored, ...prev] : prev;
+        });
+      }
+      toast.success('تمت استعادة العمليات المحددة');
+    });
   };
 
   const addRecurringExpense = async (exp: Omit<RecurringExpense, 'id'>) => {
@@ -1713,6 +1762,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addExpense,
     updateExpense,
     deleteExpense,
+    bulkUpdateExpenses,
+    bulkUpdateIncome,
+    bulkDeleteTransactions,
     addIncome,
     updateIncome,
     deleteIncome,

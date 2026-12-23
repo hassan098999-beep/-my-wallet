@@ -226,17 +226,91 @@ export const MonthlyReport: React.FC = () => {
     [income, monthStart, monthEnd]
   );
 
+  const prevTotalIncome = useMemo(
+    () =>
+      income
+        .filter((i) => {
+          if (i.isTransfer) return false;
+          const d = getIncomeDate(i);
+          return d >= prevStart && d <= prevEnd;
+        })
+        .reduce((sum, i) => sum + (Number(i.amount) || 0), 0),
+    [income, prevStart, prevEnd]
+  );
+
   const totalConsumption = breakdown.totalConsumption;
+  const prevTotalConsumption = prevBreakdown.totalConsumption;
   const netBalance = totalIncome - totalConsumption;
+  const prevNetBalance = prevTotalIncome - prevTotalConsumption;
   const savingsRate =
     totalIncome > 0 ? Math.round((netBalance / totalIncome) * 100) : null;
 
   const expenseChangePct = useMemo(() => {
-    if (prevBreakdown.totalConsumption <= 0 || totalConsumption <= 0) return null;
+    if (prevTotalConsumption <= 0 || totalConsumption <= 0) return null;
     return Math.round(
-      ((totalConsumption - prevBreakdown.totalConsumption) / prevBreakdown.totalConsumption) * 100
+      ((totalConsumption - prevTotalConsumption) / prevTotalConsumption) * 100
     );
-  }, [totalConsumption, prevBreakdown.totalConsumption]);
+  }, [totalConsumption, prevTotalConsumption]);
+
+  const incomeChangePct = useMemo(() => {
+    if (prevTotalIncome <= 0 || totalIncome <= 0) return null;
+    return Math.round(((totalIncome - prevTotalIncome) / prevTotalIncome) * 100);
+  }, [totalIncome, prevTotalIncome]);
+
+  const prevMonthLabel = useMemo(
+    () => format(parseMonthKey(prevMonthKey), 'MMMM yyyy', { locale: ar }),
+    [prevMonthKey]
+  );
+
+  const categoryComparison = useMemo(() => {
+    const prevMap = new Map<string, CategoryBreakdownItem>();
+    for (const item of prevBreakdown.items) prevMap.set(item.id, item);
+
+    const curMap = new Map<string, CategoryBreakdownItem>();
+    for (const item of breakdown.items) curMap.set(item.id, item);
+
+    const allIds = new Set<string>([...curMap.keys(), ...prevMap.keys()]);
+    return Array.from(allIds)
+      .map((id) => {
+        const cur = curMap.get(id);
+        const prev = prevMap.get(id);
+        const currentVal = cur?.value || 0;
+        const prevVal = prev?.value || 0;
+        const diff = currentVal - prevVal;
+        let pctChange: number | null = null;
+        let status: 'new' | 'stopped' | 'up' | 'down' | 'same' = 'same';
+        if (prevVal === 0 && currentVal > 0) {
+          status = 'new';
+        } else if (prevVal > 0 && currentVal === 0) {
+          status = 'stopped';
+          pctChange = -100;
+        } else if (prevVal > 0) {
+          pctChange = Math.round((diff / prevVal) * 100);
+          status = pctChange > 0 ? 'up' : pctChange < 0 ? 'down' : 'same';
+        }
+        return {
+          id,
+          name: cur?.name || prev?.name || 'فئة',
+          icon: cur?.icon || prev?.icon || 'Tag',
+          color: cur?.color || prev?.color || '#64748b',
+          currentVal,
+          prevVal,
+          diff,
+          pctChange,
+          status,
+        };
+      })
+      .filter((row) => row.currentVal > 0 || row.prevVal > 0)
+      .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+  }, [breakdown.items, prevBreakdown.items]);
+
+  const categoryChangeMap = useMemo(() => {
+    const map = new Map<string, (typeof categoryComparison)[number]>();
+    for (const row of categoryComparison) map.set(row.id, row);
+    return map;
+  }, [categoryComparison]);
+
+  const hasPrevMonthData = prevTotalIncome > 0 || prevTotalConsumption > 0;
 
   const elapsedDays = useMemo(() => {
     const totalDays = Math.max(1, differenceInDays(monthEnd, monthStart) + 1);
@@ -725,32 +799,57 @@ export const MonthlyReport: React.FC = () => {
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {topCategories.map((cat) => (
-                      <div key={cat.id} className="py-2.5 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white"
-                            style={{ backgroundColor: cat.color || '#64748b' }}
-                          >
-                            <DynamicIcon name={cat.icon} size={15} />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                              {cat.name}
-                            </p>
-                            <p className="text-[11px] text-slate-400">
-                              {cat.count} عملية • {cat.percent}%
-                            </p>
+                    {topCategories.map((cat) => {
+                      const cmp = categoryChangeMap.get(cat.id);
+                      return (
+                        <div key={cat.id} className="py-2.5 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white"
+                              style={{ backgroundColor: cat.color || '#64748b' }}
+                            >
+                              <DynamicIcon name={cat.icon} size={15} />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                                {cat.name}
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                {cat.count} عملية • {cat.percent}%
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-left shrink-0 flex flex-col items-end gap-0.5">
+                            <span
+                              dir="ltr"
+                              className="text-xs sm:text-sm font-black font-mono tabular-nums text-slate-900 dark:text-white"
+                            >
+                              {formatCurrency(cat.value, currency)}
+                            </span>
+                            {cmp && hasPrevMonthData && cmp.status === 'new' && (
+                              <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-300">
+                                جديد
+                              </span>
+                            )}
+                            {cmp && hasPrevMonthData && cmp.pctChange !== null && cmp.status !== 'new' && (
+                              <span
+                                dir="ltr"
+                                className={cn(
+                                  'text-[10px] font-black font-mono tabular-nums px-1.5 py-0.5 rounded-md',
+                                  cmp.pctChange > 0
+                                    ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400'
+                                    : cmp.pctChange < 0
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                                )}
+                              >
+                                {cmp.pctChange > 0 ? `+${cmp.pctChange}%` : `${cmp.pctChange}%`}
+                              </span>
+                            )}
                           </div>
                         </div>
-                        <span
-                          dir="ltr"
-                          className="text-xs sm:text-sm font-black font-mono tabular-nums text-slate-900 dark:text-white shrink-0"
-                        >
-                          {formatCurrency(cat.value, currency)}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -769,6 +868,194 @@ export const MonthlyReport: React.FC = () => {
                 </div>
               )}
             </div>
+          </section>
+
+          {/* Explicit Month-over-Month Comparison Card */}
+          <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                  مقارنة مع الشهر السابق ({prevMonthLabel})
+                </h2>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                  فرق الدخل والمصاريف ونسبة التغير التفصيلية لكل فئة
+                </p>
+              </div>
+              {!hasPrevMonthData && (
+                <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                  لا توجد بيانات في الشهر السابق
+                </span>
+              )}
+            </div>
+
+            {hasPrevMonthData ? (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {/* Income MoM */}
+                  <div className="rounded-2xl p-3.5 border border-slate-200/70 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">الدخل</span>
+                      {incomeChangePct !== null && (
+                        <span
+                          dir="ltr"
+                          className={cn(
+                            'text-[10px] font-black font-mono tabular-nums px-1.5 py-0.5 rounded-md',
+                            incomeChangePct >= 0
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                          )}
+                        >
+                          {incomeChangePct > 0 ? `+${incomeChangePct}%` : `${incomeChangePct}%`}
+                        </span>
+                      )}
+                    </div>
+                    <p dir="ltr" className="text-sm font-black font-mono tabular-nums text-slate-900 dark:text-white text-right">
+                      {formatCurrency(totalIncome, currency)}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      السابق: <span dir="ltr" className="font-mono tabular-nums">{formatCurrency(prevTotalIncome, currency)}</span>
+                    </p>
+                  </div>
+
+                  {/* Expenses MoM */}
+                  <div className="rounded-2xl p-3.5 border border-slate-200/70 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">المصاريف</span>
+                      {expenseChangePct !== null && (
+                        <span
+                          dir="ltr"
+                          className={cn(
+                            'text-[10px] font-black font-mono tabular-nums px-1.5 py-0.5 rounded-md',
+                            expenseChangePct <= 0
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                          )}
+                        >
+                          {expenseChangePct > 0 ? `+${expenseChangePct}%` : `${expenseChangePct}%`}
+                        </span>
+                      )}
+                    </div>
+                    <p dir="ltr" className="text-sm font-black font-mono tabular-nums text-slate-900 dark:text-white text-right">
+                      {formatCurrency(totalConsumption, currency)}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      السابق: <span dir="ltr" className="font-mono tabular-nums">{formatCurrency(prevTotalConsumption, currency)}</span>
+                    </p>
+                  </div>
+
+                  {/* Net Balance MoM */}
+                  <div className="rounded-2xl p-3.5 border border-slate-200/70 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">الصافي</span>
+                      <span
+                        dir="ltr"
+                        className={cn(
+                          'text-[10px] font-black font-mono tabular-nums px-1.5 py-0.5 rounded-md',
+                          netBalance - prevNetBalance >= 0
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                        )}
+                      >
+                        {netBalance - prevNetBalance >= 0 ? '+' : ''}
+                        {formatCurrency(netBalance - prevNetBalance, currency)}
+                      </span>
+                    </div>
+                    <p
+                      dir="ltr"
+                      className={cn(
+                        'text-sm font-black font-mono tabular-nums text-right',
+                        netBalance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                      )}
+                    >
+                      {netBalance >= 0 ? '+' : ''}
+                      {formatCurrency(netBalance, currency)}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      السابق: <span dir="ltr" className="font-mono tabular-nums">{prevNetBalance >= 0 ? '+' : ''}{formatCurrency(prevNetBalance, currency)}</span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Per-Category Comparison Table */}
+                {categoryComparison.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+                    <div className="grid grid-cols-12 px-3.5 py-2 bg-slate-50 dark:bg-slate-800/80 text-[11px] font-black text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-700/80">
+                      <span className="col-span-5">الفئة</span>
+                      <span className="col-span-2 text-center hidden sm:block">السابق</span>
+                      <span className="col-span-4 sm:col-span-2 text-center">الحالي</span>
+                      <span className="col-span-3 text-left">التغير</span>
+                    </div>
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800/80 max-h-80 overflow-y-auto">
+                      {categoryComparison.map((row) => (
+                        <div key={row.id} className="grid grid-cols-12 items-center px-3.5 py-2.5 text-xs gap-1">
+                          <div className="col-span-5 flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0"
+                              style={{ backgroundColor: row.color }}
+                            >
+                              <DynamicIcon name={row.icon} size={13} />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                                {row.name}
+                              </p>
+                              <p className="text-[10px] text-slate-400 sm:hidden">
+                                السابق: <span dir="ltr" className="font-mono tabular-nums">{formatCurrency(row.prevVal, currency)}</span>
+                              </p>
+                            </div>
+                          </div>
+                          <span
+                            dir="ltr"
+                            className="col-span-2 text-center hidden sm:block font-mono tabular-nums font-semibold text-slate-500 dark:text-slate-400"
+                          >
+                            {formatCurrency(row.prevVal, currency)}
+                          </span>
+                          <span
+                            dir="ltr"
+                            className="col-span-4 sm:col-span-2 text-center font-mono tabular-nums font-black text-slate-900 dark:text-white"
+                          >
+                            {formatCurrency(row.currentVal, currency)}
+                          </span>
+                          <div className="col-span-3 flex flex-col items-end">
+                            {row.status === 'new' ? (
+                              <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-300">
+                                جديد
+                              </span>
+                            ) : row.status === 'stopped' ? (
+                              <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-300">
+                                −100%
+                              </span>
+                            ) : (
+                              <span
+                                dir="ltr"
+                                className={cn(
+                                  'text-[10px] font-black font-mono tabular-nums px-2 py-0.5 rounded-md inline-flex items-center gap-0.5',
+                                  row.pctChange !== null && row.pctChange > 0
+                                    ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400'
+                                    : row.pctChange !== null && row.pctChange < 0
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                                )}
+                              >
+                                {row.pctChange !== null
+                                  ? row.pctChange > 0
+                                    ? `+${row.pctChange}%`
+                                    : `${row.pctChange}%`
+                                  : '0%'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-slate-400 py-2">
+                بمجرد تسجيل عمليات لشهرين متتاليين، ستظهر هنا مقارنة تفصيلية بالدخل والمصاريف ونسبة التغير لكل فئة.
+              </p>
+            )}
           </section>
         </>
       )}
