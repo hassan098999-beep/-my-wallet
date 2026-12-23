@@ -106,11 +106,8 @@ interface AppContextType {
   verifyAppPin: (pin: string) => Promise<boolean>;
   user: { email: string; displayName?: string; uid?: string } | null;
   isAuthReady: boolean;
-  isAddModalOpen: boolean;
   setIsAddModalOpen: (open: boolean) => void;
-  editingExpense: Expense | null;
   setEditingExpense: (exp: Expense | null) => void;
-  initialGoalId: string | null;
   setInitialGoalId: (id: string | null) => void;
   login: (email?: string) => void;
   logout: () => void;
@@ -291,7 +288,17 @@ function advanceRecurringDate(interval: RecurringInterval, currentDate: string):
   return next.toISOString().split('T')[0];
 }
 
+interface AddModalStateContextType {
+  isAddModalOpen: boolean;
+  setIsAddModalOpen: (open: boolean) => void;
+  editingExpense: Expense | null;
+  setEditingExpense: (exp: Expense | null) => void;
+  initialGoalId: string | null;
+  setInitialGoalId: (id: string | null) => void;
+}
+
 const AppContext = createContext<AppContextType | undefined>(undefined);
+const AddModalStateContext = createContext<AddModalStateContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [expenses, setExpenses] = useState<Expense[]>(() => loadStoredArray<Expense>(STORAGE_KEYS.expenses, () => []));
@@ -1751,11 +1758,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     verifyAppPin,
     user,
     isAuthReady,
-    isAddModalOpen,
     setIsAddModalOpen,
-    editingExpense,
     setEditingExpense,
-    initialGoalId,
     setInitialGoalId,
     login,
     logout,
@@ -1818,13 +1822,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     userName, setUserName, achievements, bestStreak, autoRoundUpSetting, updateAutoRoundUpSetting,
     activeChallenge, updateActiveChallenge, offlineMode, toggleOfflineMode,
     isPinSet, isLocked, lockApp, autoLockMinutes, setAutoLockMinutes, lastBackupAt, recordBackupNow, hideBalances, toggleHideBalances, setAppPin, verifyAppPin, user, isAuthReady,
-    isAddModalOpen, editingExpense, initialGoalId, dailyBudget, setDailyBudget,
+    dailyBudget, setDailyBudget,
     rollingBudgetEnabled, setRollingBudgetEnabled, firstDayOfMonth, notifications, aiInsights, resetData
   ]);
 
+  const addModalValue = useMemo<AddModalStateContextType>(() => ({
+    isAddModalOpen,
+    setIsAddModalOpen,
+    editingExpense,
+    setEditingExpense,
+    initialGoalId,
+    setInitialGoalId,
+  }), [isAddModalOpen, editingExpense, initialGoalId]);
+
   return (
     <AppContext.Provider value={contextValue}>
-      {children}
+      <AddModalStateContext.Provider value={addModalValue}>
+        {children}
+      </AddModalStateContext.Provider>
     </AppContext.Provider>
   );
 };
@@ -1833,6 +1848,14 @@ export const useAppContext = () => {
   const context = useContext(AppContext);
   if (!context) {
     throw new Error('useAppContext must be used within an AppProvider');
+  }
+  return context;
+};
+
+export const useAddModalState = () => {
+  const context = useContext(AddModalStateContext);
+  if (!context) {
+    throw new Error('useAddModalState must be used within an AppProvider');
   }
   return context;
 };

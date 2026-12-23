@@ -279,7 +279,7 @@ const BottomNav: React.FC<BottomNavProps> = ({ onAddClick }) => {
       {/* Mobile Bottom Navigation Bar */}
       <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 pointer-events-none flex justify-center font-tajawal">
         <div className="w-full max-w-[26rem] pointer-events-auto">
-          <nav className="relative flex items-center justify-between px-3 pb-[calc(0.45rem+env(safe-area-inset-bottom))] pt-1.5 bg-white/95 dark:bg-surface-dark-0/95 backdrop-blur-2xl border-t border-x border-slate-200/80 dark:border-slate-800/80 rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.35)]">
+          <nav className="relative flex items-center justify-between px-3 pb-[calc(0.45rem+env(safe-area-inset-bottom))] pt-1.5 bg-white/95 dark:bg-surface-dark-0/95 border-t border-x border-slate-200/80 dark:border-slate-800/80 rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.35)]">
             {/* First two primary tabs (Right side in RTL) */}
             <div className="flex items-center gap-1 flex-1 justify-around">
               {leftNavItems.map((item) => (

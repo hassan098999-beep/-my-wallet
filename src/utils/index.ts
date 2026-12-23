@@ -7,15 +7,31 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+const isoTimestampCache = new Map<string, number>();
+const ISO_CACHE_MAX_SIZE = 2000;
+const PLAIN_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
 export function safeParseISO(dateStr: any): Date {
   if (!dateStr || typeof dateStr !== 'string') {
     return new Date();
   }
+  const cachedTs = isoTimestampCache.get(dateStr);
+  if (cachedTs !== undefined) {
+    return new Date(cachedTs);
+  }
   try {
-    const parsed = parseISO(dateStr);
-    if (isNaN(parsed.getTime())) {
+    const match = PLAIN_DATE_RE.exec(dateStr);
+    const parsed = match
+      ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+      : parseISO(dateStr);
+    const ts = parsed.getTime();
+    if (isNaN(ts)) {
       return new Date();
     }
+    if (isoTimestampCache.size >= ISO_CACHE_MAX_SIZE) {
+      isoTimestampCache.clear();
+    }
+    isoTimestampCache.set(dateStr, ts);
     return parsed;
   } catch (err) {
     console.error('safeParseISO failed:', dateStr, err);

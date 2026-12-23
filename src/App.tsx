@@ -1,4 +1,4 @@
-import React, { useEffect, Suspense } from 'react';
+import React, { useEffect, Suspense, lazy } from 'react';
 import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AppProvider, useAppContext } from './store/AppContext';
@@ -9,17 +9,17 @@ import PwaInstallPrompt from './components/PwaInstallPrompt';
 import LockScreen from './components/LockScreen';
 
 import Dashboard from './pages/Dashboard';
-import Transactions from './pages/Transactions';
-import Analytics from './pages/Analytics';
-import Settings from './pages/Settings';
-import Assistant from './pages/Assistant';
-import ShareAdd from './pages/ShareAdd';
 
-import BudgetPage from './pages/Budget';
-import RecurringExpenses from './pages/RecurringExpenses';
-import SavingsPage from './pages/Savings';
-import FinancialHealthPage from './pages/FinancialHealth';
-import MonthlyReport from './pages/MonthlyReport';
+const Transactions = lazy(() => import('./pages/Transactions'));
+const Analytics = lazy(() => import('./pages/Analytics'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Assistant = lazy(() => import('./pages/Assistant'));
+const ShareAdd = lazy(() => import('./pages/ShareAdd'));
+const BudgetPage = lazy(() => import('./pages/Budget'));
+const RecurringExpenses = lazy(() => import('./pages/RecurringExpenses'));
+const SavingsPage = lazy(() => import('./pages/Savings'));
+const FinancialHealthPage = lazy(() => import('./pages/FinancialHealth'));
+const MonthlyReport = lazy(() => import('./pages/MonthlyReport'));
 
 function AppContent() {
   const { isLocked, isPinSet, autoLockMinutes, lockApp } = useAppContext();

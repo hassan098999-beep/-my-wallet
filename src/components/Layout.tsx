@@ -1,141 +1,123 @@
-import React, { useEffect, Suspense } from 'react';
+import React, { useEffect, Suspense, useCallback } from 'react';
 import { useLocation, useOutlet, useNavigate, Link } from 'react-router-dom';
 import BottomNav from './BottomNav';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import AddExpenseModal from './AddExpenseModal';
 import CategoryBudgetAlertWatcher from './CategoryBudgetAlertWatcher';
-import { AnimatePresence, motion, Variants } from 'motion/react';
-import { useAppContext } from '../store/AppContext';
+import { useAppContext, useAddModalState } from '../store/AppContext';
 import { Sparkles } from 'lucide-react';
+
+const AddExpenseModalHost = React.memo(() => {
+  const {
+    isAddModalOpen,
+    setIsAddModalOpen,
+    editingExpense,
+    setEditingExpense,
+    initialGoalId,
+    setInitialGoalId,
+  } = useAddModalState();
+
+  const handleClose = useCallback(() => {
+    setIsAddModalOpen(false);
+    setEditingExpense(null);
+    setInitialGoalId(null);
+  }, [setIsAddModalOpen, setEditingExpense, setInitialGoalId]);
+
+  if (!isAddModalOpen) return null;
+
+  return (
+    <AddExpenseModal
+      isOpen={isAddModalOpen}
+      onClose={handleClose}
+      editExpenseData={editingExpense || undefined}
+      initialGoalId={initialGoalId || undefined}
+    />
+  );
+});
+
+AddExpenseModalHost.displayName = 'AddExpenseModalHost';
 
 const Layout = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const currentOutlet = useOutlet();
-  const { isAddModalOpen, setIsAddModalOpen, editingExpense, setEditingExpense, initialGoalId, setInitialGoalId } = useAppContext();
+  const { setIsAddModalOpen } = useAppContext();
 
-  // Trigger navigation progress bar
-  const [isNavigating, setIsNavigating] = React.useState(false);
+  const handleOpenAdd = useCallback(() => {
+    setIsAddModalOpen(true);
+  }, [setIsAddModalOpen]);
 
   useEffect(() => {
-    // Trigger navigation progress bar
-    setIsNavigating(true);
-    const timer = setTimeout(() => setIsNavigating(false), 200);
-
-    // Scroll to top on route change
     const mainElement = document.querySelector('main');
     if (mainElement) {
       mainElement.scrollTo({ top: 0, behavior: 'auto' });
     }
 
-    const params = new URLSearchParams(location.search);
-    const action = params.get('action');
-    if (action === 'add' || action === 'add-expense') {
-      setIsAddModalOpen(true);
-      navigate(location.pathname, { replace: true });
+    if (location.search) {
+      const params = new URLSearchParams(location.search);
+      const action = params.get('action');
+      if (action === 'add' || action === 'add-expense') {
+        setIsAddModalOpen(true);
+        navigate(location.pathname, { replace: true });
+      }
     }
-
-    return () => clearTimeout(timer);
   }, [location.pathname, location.search, setIsAddModalOpen, navigate]);
-
-  const variants: Variants = {
-    initial: {
-      opacity: 0,
-      y: 6,
-    },
-    animate: {
-      opacity: 1,
-      y: 0,
-      transition: {
-        duration: 0.15,
-        ease: "easeOut",
-      },
-    },
-    exit: {
-      opacity: 0,
-      y: -4,
-      transition: {
-        duration: 0.08,
-        ease: "easeIn",
-      },
-    },
-  };
 
   return (
     <div className="flex flex-col md:flex-row h-screen overflow-hidden relative z-0 bg-slate-50 dark:bg-slate-950 font-tajawal">
-      {/* Atmospheric Background Elements */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
-        <div className="absolute -top-[10%] -left-[10%] w-[40%] h-[40%] rounded-full bg-emerald-500/10 blur-[120px] animate-pulse-soft" />
-        <div className="absolute top-[20%] right-[10%] w-[30%] h-[30%] rounded-full bg-primary-500/10 blur-[100px] animate-pulse-soft" />
-        <div className="absolute -bottom-[10%] left-[20%] w-[35%] h-[35%] rounded-full bg-emerald-500/10 blur-[110px] animate-pulse-soft" />
-      </div>
-
-      <Sidebar 
-        onAddClick={() => { setIsAddModalOpen(true); }} 
+      {/* Lightweight Static Atmospheric Background */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 overflow-hidden pointer-events-none -z-10"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 10% 5%, rgba(16, 185, 129, 0.08), transparent 40%), radial-gradient(circle at 90% 25%, rgba(99, 102, 241, 0.06), transparent 36%), radial-gradient(circle at 25% 95%, rgba(16, 185, 129, 0.06), transparent 38%)',
+        }}
       />
+
+      <Sidebar onAddClick={handleOpenAdd} />
 
       <div className="flex-1 flex flex-col h-full overflow-hidden w-full relative">
         <Header />
-        
-        <main className="flex-1 overflow-y-auto p-3.5 sm:p-5 md:p-6 lg:p-8 scroll-smooth pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8 overflow-x-hidden relative custom-scrollbar">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={location.pathname}
-              variants={variants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="min-h-full w-full max-w-7xl mx-auto flex flex-col"
-            >
-              <Suspense fallback={
+
+        <main className="flex-1 overflow-y-auto p-3.5 sm:p-5 md:p-6 lg:p-8 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8 overflow-x-hidden relative custom-scrollbar">
+          <div
+            key={location.pathname}
+            className="min-h-full w-full max-w-7xl mx-auto flex flex-col animate-page-enter"
+          >
+            <Suspense
+              fallback={
                 <div className="flex items-center justify-center min-h-[50vh]">
                   <div className="w-8 h-8 border-4 border-emerald-500/20 border-t-emerald-500 rounded-full animate-spin" />
                 </div>
-              }>
-                {currentOutlet}
-              </Suspense>
-            </motion.div>
-          </AnimatePresence>
+              }
+            >
+              {currentOutlet}
+            </Suspense>
+          </div>
         </main>
 
         {/* Floating AI Assistant Button (Mobile Only) */}
         {location.pathname !== '/assistant' && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="md:hidden fixed bottom-[calc(5.1rem+env(safe-area-inset-bottom))] left-3 z-40"
-          >
+          <div className="md:hidden fixed bottom-[calc(5.1rem+env(safe-area-inset-bottom))] left-3 z-40">
             <Link to="/assistant" aria-label="المساعد الذكي">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.94 }}
-                className="w-11 h-11 rounded-full bg-indigo-600/95 text-white shadow-lg shadow-indigo-500/30 flex items-center justify-center border-2 border-white dark:border-slate-900 cursor-pointer"
+              <button
+                type="button"
+                className="w-11 h-11 rounded-full bg-indigo-600/95 text-white shadow-lg shadow-indigo-500/30 flex items-center justify-center border-2 border-white dark:border-slate-900 cursor-pointer active:scale-95 transition-transform"
               >
                 <Sparkles size={19} />
-              </motion.button>
+              </button>
             </Link>
-          </motion.div>
+          </div>
         )}
 
         <div className="md:hidden">
-          <BottomNav 
-            onAddClick={() => { setIsAddModalOpen(true); }} 
-          />
+          <BottomNav onAddClick={handleOpenAdd} />
         </div>
       </div>
 
-      <AddExpenseModal 
-        isOpen={isAddModalOpen} 
-        onClose={() => {
-          setIsAddModalOpen(false);
-          setEditingExpense(null);
-          setInitialGoalId(null);
-        }} 
-        editExpenseData={editingExpense || undefined}
-        initialGoalId={initialGoalId || undefined}
-      />
-
+      <AddExpenseModalHost />
       <CategoryBudgetAlertWatcher />
     </div>
   );

@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useEffect, Suspense, lazy } from 'react';
+import { motion } from 'motion/react';
 import { useSearchParams, Navigate } from 'react-router-dom';
 import { cn, hapticFeedback } from '../utils';
 import {
@@ -16,15 +16,16 @@ import {
   Bell,
 } from 'lucide-react';
 import { useAppContext } from '../store/AppContext';
-import CategoryManager from './settings/CategoryManager';
-import AccountManager from './settings/AccountManager';
-import DataManager from './settings/DataManager';
-import AIManager from './settings/AIManager';
 import ProfileManager from './settings/ProfileManager';
-import AppearanceManager from './settings/AppearanceManager';
-import QuickTemplatesManager from './settings/QuickTemplatesManager';
-import AlertsManager from './settings/AlertsManager';
 import PageHeader from '../components/ui/PageHeader';
+
+const CategoryManager = lazy(() => import('./settings/CategoryManager'));
+const AccountManager = lazy(() => import('./settings/AccountManager'));
+const DataManager = lazy(() => import('./settings/DataManager'));
+const AIManager = lazy(() => import('./settings/AIManager'));
+const AppearanceManager = lazy(() => import('./settings/AppearanceManager'));
+const QuickTemplatesManager = lazy(() => import('./settings/QuickTemplatesManager'));
+const AlertsManager = lazy(() => import('./settings/AlertsManager'));
 
 type SettingsTab = 'profile' | 'appearance' | 'categories' | 'accounts' | 'templates' | 'alerts' | 'data' | 'ai';
 const VALID_TABS: SettingsTab[] = ['profile', 'appearance', 'categories', 'accounts', 'templates', 'alerts', 'data', 'ai'];
@@ -335,15 +336,17 @@ const Settings = () => {
           </div>
         </div>
 
-        <div className="col-span-1 lg:col-span-9 w-full min-h-[480px] lg:min-h-[580px] transition-all relative flex flex-col">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, scale: 0.99, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.99, y: -8 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="bg-white dark:bg-slate-900 rounded-2xl md:rounded-[2rem] p-4 md:p-6 lg:p-8 shadow-xs border border-slate-200/70 dark:border-slate-800/80 w-full flex-1 flex flex-col min-h-[460px] lg:min-h-[560px]"
+        <div className="col-span-1 lg:col-span-9 w-full min-h-[480px] lg:min-h-[580px] relative flex flex-col">
+          <div
+            key={activeTab}
+            className="bg-white dark:bg-slate-900 rounded-2xl md:rounded-[2rem] p-4 md:p-6 lg:p-8 shadow-xs border border-slate-200/70 dark:border-slate-800/80 w-full flex-1 flex flex-col min-h-[460px] lg:min-h-[560px] animate-page-enter"
+          >
+            <Suspense
+              fallback={
+                <div className="flex items-center justify-center flex-1 min-h-[240px]">
+                  <Loader2 size={24} className="animate-spin text-emerald-500" />
+                </div>
+              }
             >
               {activeTab === 'profile' && <ProfileManager />}
               {activeTab === 'appearance' && <AppearanceManager />}
@@ -353,8 +356,8 @@ const Settings = () => {
               {activeTab === 'alerts' && <AlertsManager />}
               {activeTab === 'data' && <DataManager />}
               {activeTab === 'ai' && <AIManager />}
-            </motion.div>
-          </AnimatePresence>
+            </Suspense>
+          </div>
         </div>
       </div>
     </motion.div>

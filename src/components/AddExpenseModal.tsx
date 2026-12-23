@@ -835,38 +835,28 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     handleSaveAndContinue,
   ]);
 
-  if (typeof document === 'undefined') return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
   return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <div
-          key="add-expense-modal-root"
-          dir="rtl"
-          className="fixed inset-0 z-[150] flex items-end md:items-center justify-center p-0 md:p-6 overflow-hidden font-tajawal"
-        >
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={() => {
-              hapticFeedback('light');
-              onClose();
-            }}
-            className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/70 backdrop-blur-sm cursor-pointer"
-          />
+    <div
+      key="add-expense-modal-root"
+      dir="rtl"
+      className="fixed inset-0 z-[150] flex items-end md:items-center justify-center p-0 md:p-6 overflow-hidden font-tajawal"
+    >
+      {/* Backdrop */}
+      <div
+        onClick={() => {
+          hapticFeedback('light');
+          onClose();
+        }}
+        className="absolute inset-0 bg-slate-950/60 dark:bg-slate-950/75 cursor-pointer"
+      />
 
-          {/* Modal Sheet */}
-          <motion.div
-            initial={{ opacity: 0, y: 28, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 36, scale: 0.98 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 320, mass: 0.85 }}
-            onClick={(e) => e.stopPropagation()}
-            className="relative z-10 w-full h-full md:h-[min(86vh,700px)] md:max-w-4xl lg:max-w-[920px] bg-white dark:bg-surface-dark-0 flex flex-col overflow-hidden md:rounded-3xl shadow-2xl border-0 md:border border-slate-200/80 dark:border-slate-800 min-h-0"
-          >
+      {/* Modal Sheet */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative z-10 w-full h-full md:h-[min(86vh,700px)] md:max-w-4xl lg:max-w-[920px] bg-white dark:bg-surface-dark-0 flex flex-col overflow-hidden md:rounded-3xl shadow-2xl border-0 md:border border-slate-200/80 dark:border-slate-800 min-h-0 animate-modal-enter"
+      >
             <AddExpenseTypeSelector
               type={type}
               setType={(next) => {
@@ -991,10 +981,8 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 />
               )}
             </AnimatePresence>
-          </motion.div>
         </div>
-      )}
-    </AnimatePresence>,
+    </div>,
     document.body
   );
 };

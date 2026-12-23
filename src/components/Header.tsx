@@ -56,7 +56,7 @@ const Header = () => {
   }, []);
 
   return (
-    <header className="h-[calc(3.25rem+env(safe-area-inset-top))] md:h-14 pt-[env(safe-area-inset-top)] bg-white/90 dark:bg-surface-dark-0/90 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between px-3 md:px-6 z-[100] sticky top-0 shrink-0 font-tajawal">
+    <header className="h-[calc(3.25rem+env(safe-area-inset-top))] md:h-14 pt-[env(safe-area-inset-top)] bg-white/95 dark:bg-surface-dark-0/95 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between px-3 md:px-6 z-[100] sticky top-0 shrink-0 font-tajawal">
       {/* Zone 1: Breadcrumb & Title */}
       <div className="flex items-center gap-2.5">
         <div className="hidden md:flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 font-medium">
