@@ -16,6 +16,7 @@ import SmartSavingsCalculator from '../components/savings/SmartSavingsCalculator
 import RoundUpManager from './settings/RoundUpManager';
 import AddGoalModal from '../components/savings/AddGoalModal';
 import QuickAllocateModal from '../components/savings/QuickAllocateModal';
+import EmergencyFundCard from '../components/savings/EmergencyFundCard';
 import toast from 'react-hot-toast';
 
 type SavingsTab = 'dashboard' | 'goals' | 'piggy' | 'calculator';
@@ -256,38 +257,44 @@ export const SavingsPage = () => {
       {/* Tab Content */}
       <div key={activeTab} className="animate-page-enter">
         {activeTab === 'dashboard' && (
-          <MonthlySavingsDashboard
-            goals={standardGoals}
-            allGoals={goals}
-            categories={categories}
-            expenses={expenses}
-            income={income}
-            budgets={budgets}
-            firstDayOfMonth={firstDayOfMonth}
-            currency={currency}
-            onOpenAddGoal={() => {
-              setGoalToEdit(null);
-              setIsAddGoalOpen(true);
-            }}
-            onEditGoal={handleEditGoal}
-            onContribute={handleContribute}
-          />
+          <div className="space-y-6">
+            <EmergencyFundCard />
+            <MonthlySavingsDashboard
+              goals={standardGoals}
+              allGoals={goals}
+              categories={categories}
+              expenses={expenses}
+              income={income}
+              budgets={budgets}
+              firstDayOfMonth={firstDayOfMonth}
+              currency={currency}
+              onOpenAddGoal={() => {
+                setGoalToEdit(null);
+                setIsAddGoalOpen(true);
+              }}
+              onEditGoal={handleEditGoal}
+              onContribute={handleContribute}
+            />
+          </div>
         )}
 
         {activeTab === 'goals' && (
-          <GoalsGridView
-            goals={standardGoals}
-            categories={categories}
-            currency={currency}
-            estimatedMonthlySavingsRate={estimatedMonthlySavingsRate}
-            onEditGoal={handleEditGoal}
-            onDeleteGoal={handleDeleteGoal}
-            onContribute={handleContribute}
-            onOpenAddGoal={() => {
-              setGoalToEdit(null);
-              setIsAddGoalOpen(true);
-            }}
-          />
+          <div className="space-y-6">
+            <EmergencyFundCard />
+            <GoalsGridView
+              goals={standardGoals}
+              categories={categories}
+              currency={currency}
+              estimatedMonthlySavingsRate={estimatedMonthlySavingsRate}
+              onEditGoal={handleEditGoal}
+              onDeleteGoal={handleDeleteGoal}
+              onContribute={handleContribute}
+              onOpenAddGoal={() => {
+                setGoalToEdit(null);
+                setIsAddGoalOpen(true);
+              }}
+            />
+          </div>
         )}
 
         {activeTab === 'piggy' && (

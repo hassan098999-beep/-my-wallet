@@ -41,6 +41,7 @@ import {
   DashboardActivityGrid,
   MarketBasketSnapshot,
 } from '../components/dashboard/DashboardActivityGrid';
+import EmergencyFundCard from '../components/savings/EmergencyFundCard';
 
 const HIDE_BALANCES_KEY = 'masarifi_hide_balances';
 
@@ -498,6 +499,8 @@ const Dashboard: React.FC = () => {
             setIsExportOpen(true);
           }}
         />
+
+        <EmergencyFundCard compact hideBalances={hideBalances} />
 
           <DashboardCategoryChart
             items={categoryBreakdown.items}
