@@ -45,7 +45,20 @@ export const Budget: React.FC = () => {
   const location = useLocation();
   const { budgets, setBudget, expenses, categories, currency, firstDayOfMonth, rollingBudgetEnabled } = useAppContext();
 
-  const [selectedMonth, setSelectedMonth] = useState(() => getBudgetMonth(new Date(), firstDayOfMonth || 1));
+  const initialMonth = useMemo(() => {
+    const param = new URLSearchParams(location.search).get('month');
+    if (param && /^\d{4}-\d{2}$/.test(param)) return param;
+    return getBudgetMonth(new Date(), firstDayOfMonth || 1);
+  }, [location.search, firstDayOfMonth]);
+
+  const [selectedMonth, setSelectedMonth] = useState(() => initialMonth);
+
+  useEffect(() => {
+    const param = new URLSearchParams(location.search).get('month');
+    if (param && /^\d{4}-\d{2}$/.test(param)) {
+      setSelectedMonth(param);
+    }
+  }, [location.search]);
   const [focusedCategoryId, setFocusedCategoryId] = useState<string | null>(null);
   const [isRebalanceOpen, setIsRebalanceOpen] = useState(false);
   const [alertSettings, setAlertSettings] = useState<CategoryBudgetAlertSettings>(() =>
@@ -356,8 +369,16 @@ export const Budget: React.FC = () => {
           </div>
         </div>
 
-        {/* Month Selector, Copy Previous & Categories shortcut */}
+        {/* Month Selector, Setup Page, Copy Previous & Categories shortcut */}
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <Link
+            to={`/budget/setup?month=${selectedMonth}`}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-600 text-xs font-black transition-all shadow-sm shadow-indigo-600/20"
+            title="فتح الصفحة المخصصة لضبط الميزانية الشهرية وتوزيعها على الفئات"
+          >
+            <Sliders size={14} />
+            <span>ضبط وتوزيع الميزانية</span>
+          </Link>
           {sourceBudgetToCopy && (
             <button
               type="button"

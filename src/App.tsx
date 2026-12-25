@@ -16,6 +16,7 @@ const Settings = lazy(() => import('./pages/Settings'));
 const Assistant = lazy(() => import('./pages/Assistant'));
 const ShareAdd = lazy(() => import('./pages/ShareAdd'));
 const BudgetPage = lazy(() => import('./pages/Budget'));
+const BudgetSetup = lazy(() => import('./pages/BudgetSetup'));
 const RecurringExpenses = lazy(() => import('./pages/RecurringExpenses'));
 const SavingsPage = lazy(() => import('./pages/Savings'));
 const FinancialHealthPage = lazy(() => import('./pages/FinancialHealth'));
@@ -77,7 +78,10 @@ function AppContent() {
               <Route path="transactions" element={<Transactions />} />
               <Route path="analytics" element={<Analytics />} />
               <Route path="budget" element={<BudgetPage />} />
+              <Route path="budget/setup" element={<BudgetSetup />} />
+              <Route path="budget-setup" element={<Navigate to="/budget/setup" replace />} />
               <Route path="recurring" element={<RecurringExpenses />} />
+              <Route path="calendar" element={<Navigate to="/recurring?tab=calendar" replace />} />
               <Route path="debts" element={<Navigate to="/recurring?tab=debts" replace />} />
               <Route path="income" element={<Navigate to="/transactions?tab=income" replace />} />
               <Route path="savings" element={<SavingsPage />} />

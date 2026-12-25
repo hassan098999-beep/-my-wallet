@@ -164,9 +164,47 @@ html[data-density="spacious"] .card-interactive {
     will-change: opacity, transform;
   }
 
+  .animate-modal-backdrop-enter {
+    animation: modalBackdropEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: opacity;
+  }
+
+  .animate-modal-backdrop-exit {
+    animation: modalBackdropExit 140ms cubic-bezier(0.4, 0, 1, 1) both;
+    will-change: opacity;
+  }
+
   .animate-modal-enter {
-    animation: modalEnter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: modalSheetEnterMobile 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
     will-change: opacity, transform;
+    backface-visibility: hidden;
+  }
+
+  .animate-modal-exit {
+    animation: modalSheetExitMobile 150ms cubic-bezier(0.4, 0, 1, 1) both;
+    will-change: opacity, transform;
+    backface-visibility: hidden;
+  }
+
+  @media (min-width: 768px) {
+    .animate-modal-enter {
+      animation: modalSheetEnterDesktop 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .animate-modal-exit {
+      animation: modalSheetExitDesktop 140ms cubic-bezier(0.4, 0, 1, 1) both;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-modal-backdrop-enter,
+    .animate-modal-backdrop-exit,
+    .animate-modal-enter,
+    .animate-modal-exit,
+    .animate-page-enter {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
   }
 
   @keyframes pageEnter {
@@ -180,14 +218,65 @@ html[data-density="spacious"] .card-interactive {
     }
   }
 
-  @keyframes modalEnter {
+  @keyframes modalBackdropEnter {
     from {
       opacity: 0;
-      transform: translate3d(0, 18px, 0) scale(0.985);
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes modalBackdropExit {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes modalSheetEnterMobile {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 36px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes modalSheetExitMobile {
+    from {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      opacity: 0;
+      transform: translate3d(0, 32px, 0);
+    }
+  }
+
+  @keyframes modalSheetEnterDesktop {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 16px, 0) scale(0.96);
     }
     to {
       opacity: 1;
       transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
+  @keyframes modalSheetExitDesktop {
+    from {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translate3d(0, 12px, 0) scale(0.965);
     }
   }
 

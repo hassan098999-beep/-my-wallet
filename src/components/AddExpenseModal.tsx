@@ -5,6 +5,7 @@ import { useAppContext } from '../store/AppContext';
 import { PaymentMethod, Expense, Category } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  cn,
   hapticFeedback,
   getBudgetMonth,
   getBudgetRange,
@@ -42,6 +43,7 @@ import { DetailsModal } from './add-expense/DetailsModal';
 
 interface AddExpenseModalProps {
   isOpen: boolean;
+  isClosing?: boolean;
   onClose: () => void;
   editExpenseData?: Expense;
   initialGoalId?: string;
@@ -49,6 +51,7 @@ interface AddExpenseModalProps {
 
 const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   isOpen,
+  isClosing = false,
   onClose,
   editExpenseData,
   initialGoalId,
@@ -835,27 +838,37 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     handleSaveAndContinue,
   ]);
 
-  if (!isOpen || typeof document === 'undefined') return null;
+  if ((!isOpen && !isClosing) || typeof document === 'undefined') return null;
 
   return createPortal(
     <div
       key="add-expense-modal-root"
       dir="rtl"
-      className="fixed inset-0 z-[150] flex items-end md:items-center justify-center p-0 md:p-6 overflow-hidden font-tajawal"
+      className={cn(
+        'fixed inset-0 z-[150] flex items-end md:items-center justify-center p-0 md:p-6 overflow-hidden font-tajawal',
+        isClosing && 'pointer-events-none'
+      )}
     >
       {/* Backdrop */}
       <div
         onClick={() => {
+          if (isClosing) return;
           hapticFeedback('light');
           onClose();
         }}
-        className="absolute inset-0 bg-slate-950/60 dark:bg-slate-950/75 cursor-pointer"
+        className={cn(
+          'absolute inset-0 bg-slate-950/60 dark:bg-slate-950/75 cursor-pointer',
+          isClosing ? 'animate-modal-backdrop-exit' : 'animate-modal-backdrop-enter'
+        )}
       />
 
       {/* Modal Sheet */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 w-full h-full md:h-[min(86vh,700px)] md:max-w-4xl lg:max-w-[920px] bg-white dark:bg-surface-dark-0 flex flex-col overflow-hidden md:rounded-3xl shadow-2xl border-0 md:border border-slate-200/80 dark:border-slate-800 min-h-0 animate-modal-enter"
+        className={cn(
+          'relative z-10 w-full h-full md:h-[min(86vh,700px)] md:max-w-4xl lg:max-w-[920px] bg-white dark:bg-surface-dark-0 flex flex-col overflow-hidden md:rounded-3xl shadow-2xl border-0 md:border border-slate-200/80 dark:border-slate-800 min-h-0',
+          isClosing ? 'animate-modal-exit' : 'animate-modal-enter'
+        )}
       >
             <AddExpenseTypeSelector
               type={type}

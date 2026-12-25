@@ -13,6 +13,8 @@ import {
   HeartPulse,
   Sparkles,
   SlidersHorizontal,
+  Sliders,
+  Calendar,
   X,
   ChevronLeft,
 } from 'lucide-react';
@@ -47,12 +49,28 @@ interface MoreLinkItem {
 
 const moreItems: MoreLinkItem[] = [
   {
+    path: '/budget/setup',
+    name: 'ضبط وتوزيع الميزانية',
+    description: 'تحديد السقف وتوزيعه على الفئات',
+    icon: Sliders,
+    iconBg: 'bg-teal-50 dark:bg-teal-950/50',
+    iconColor: 'text-teal-600 dark:text-teal-400',
+  },
+  {
     path: '/savings',
     name: 'الادخار والحصالة',
     description: 'أهدافك وحصالة الفكة',
     icon: PiggyBank,
     iconBg: 'bg-emerald-50 dark:bg-emerald-950/50',
     iconColor: 'text-emerald-600 dark:text-emerald-400',
+  },
+  {
+    path: '/recurring?tab=calendar',
+    name: 'تقويم الالتزامات',
+    description: 'الفواتير والديون والجمعيات باليوم',
+    icon: Calendar,
+    iconBg: 'bg-sky-50 dark:bg-sky-950/50',
+    iconColor: 'text-sky-600 dark:text-sky-400',
   },
   {
     path: '/recurring',
@@ -380,7 +398,7 @@ const NavItem = ({ item }: { item: NavTabItem }) => {
   return (
     <NavLink
       to={item.path}
-      end={item.path === '/'}
+      end={item.path === '/' || item.path === '/budget'}
       aria-label={item.name}
       onClick={handleNavClick}
       className={({ isActive }) =>

@@ -30,6 +30,7 @@ const Header = () => {
       case '/income': return 'العمليات والدخل';
       case '/analytics': return 'التحليلات';
       case '/budget': return 'الميزانية';
+      case '/budget/setup': return 'ضبط وتوزيع الميزانية';
       case '/recurring':
       case '/debts': return 'الالتزامات والديون';
       case '/savings': return 'الادخار والحصالة';

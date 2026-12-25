@@ -1,4 +1,4 @@
-import React, { useEffect, Suspense, useCallback } from 'react';
+import React, { useEffect, useState, useRef, Suspense, useCallback } from 'react';
 import { useLocation, useOutlet, useNavigate, Link } from 'react-router-dom';
 import BottomNav from './BottomNav';
 import Header from './Header';
@@ -7,6 +7,9 @@ import AddExpenseModal from './AddExpenseModal';
 import CategoryBudgetAlertWatcher from './CategoryBudgetAlertWatcher';
 import { useAppContext, useAddModalState } from '../store/AppContext';
 import { Sparkles } from 'lucide-react';
+import { Expense } from '../types';
+
+const MODAL_EXIT_DURATION_MS = 160;
 
 const AddExpenseModalHost = React.memo(() => {
   const {
@@ -18,20 +21,62 @@ const AddExpenseModalHost = React.memo(() => {
     setInitialGoalId,
   } = useAddModalState();
 
+  const [isRendered, setIsRendered] = useState(isAddModalOpen);
+  const [isClosing, setIsClosing] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+  const lastEditRef = useRef<Expense | null>(editingExpense);
+  const lastGoalIdRef = useRef<string | null>(initialGoalId);
+
+  if (isAddModalOpen) {
+    lastEditRef.current = editingExpense;
+    lastGoalIdRef.current = initialGoalId;
+  }
+
+  useEffect(() => {
+    if (isAddModalOpen) {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      setIsClosing(false);
+      setIsRendered(true);
+      return;
+    }
+
+    if (isRendered) {
+      setIsClosing(true);
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
+        setIsRendered(false);
+        setIsClosing(false);
+        lastEditRef.current = null;
+        lastGoalIdRef.current = null;
+        setEditingExpense(null);
+        setInitialGoalId(null);
+      }, MODAL_EXIT_DURATION_MS);
+    }
+
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, [isAddModalOpen, isRendered, setEditingExpense, setInitialGoalId]);
+
   const handleClose = useCallback(() => {
     setIsAddModalOpen(false);
-    setEditingExpense(null);
-    setInitialGoalId(null);
-  }, [setIsAddModalOpen, setEditingExpense, setInitialGoalId]);
+  }, [setIsAddModalOpen]);
 
-  if (!isAddModalOpen) return null;
+  if (!isRendered) return null;
 
   return (
     <AddExpenseModal
       isOpen={isAddModalOpen}
+      isClosing={isClosing}
       onClose={handleClose}
-      editExpenseData={editingExpense || undefined}
-      initialGoalId={initialGoalId || undefined}
+      editExpenseData={(isClosing ? lastEditRef.current : editingExpense) || undefined}
+      initialGoalId={(isClosing ? lastGoalIdRef.current : initialGoalId) || undefined}
     />
   );
 });

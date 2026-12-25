@@ -1,6 +1,6 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
-import { Home, ChartPie, History, Plus, Sparkles, SlidersHorizontal, FileText, BarChart3, PiggyBank, RefreshCcw, HeartPulse } from 'lucide-react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { Home, ChartPie, History, Plus, Sparkles, SlidersHorizontal, Sliders, FileText, BarChart3, PiggyBank, RefreshCcw, HeartPulse, Calendar } from 'lucide-react';
 import { cn, hapticFeedback } from '../utils';
 import { motion } from 'motion/react';
 import { useAppContext } from '../store/AppContext';
@@ -9,11 +9,13 @@ const mainNavItems = [
   { path: '/', name: 'الرئيسية', icon: Home },
   { path: '/transactions', name: 'العمليات والدخل', icon: History },
   { path: '/budget', name: 'الميزانية', icon: ChartPie },
+  { path: '/budget/setup', name: 'توزيع الميزانية', icon: Sliders },
   { path: '/savings', name: 'الادخار والحصالة', icon: PiggyBank },
   { path: '/recurring', name: 'الالتزامات والديون', icon: RefreshCcw },
 ];
 
 const subNavItems = [
+  { path: '/recurring?tab=calendar', name: 'تقويم الالتزامات', icon: Calendar },
   { path: '/analytics', name: 'التحليلات', icon: BarChart3 },
   { path: '/monthly-report', name: 'التقرير الشهري', icon: FileText },
   { path: '/financial-health', name: 'الصحة المالية', icon: HeartPulse },
@@ -90,42 +92,60 @@ const Sidebar: React.FC<SidebarProps> = ({ onAddClick }) => {
 
 const NavItem = ({ item, isSubItem = false }: { item: typeof mainNavItems[0], isSubItem?: boolean }) => {
   const handleNavClick = () => hapticFeedback('light');
+  const location = useLocation();
+  const isCalendarTab = new URLSearchParams(location.search).get('tab') === 'calendar';
 
   return (
     <NavLink
       to={item.path}
-      end={item.path === '/'}
+      end={item.path === '/' || item.path === '/budget'}
       onClick={handleNavClick}
-      className={({ isActive }) =>
-        cn(
+      className={({ isActive }) => {
+        const effectiveActive =
+          item.path === '/recurring?tab=calendar'
+            ? location.pathname === '/recurring' && isCalendarTab
+            : item.path === '/recurring'
+            ? location.pathname === '/recurring' && !isCalendarTab
+            : isActive;
+
+        return cn(
           "flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 relative group",
-          isActive
+          effectiveActive
             ? "text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 font-bold"
             : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100 font-medium",
           isSubItem ? "text-xs py-2" : "text-sm py-2.5"
-        )
-      }
+        );
+      }}
     >
-      {({ isActive }) => (
-        <>
-          <div className={cn(
-            "transition-colors shrink-0",
-            isActive ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300"
-          )}>
-            <item.icon size={isSubItem ? 17 : 19} strokeWidth={isActive ? 2.5 : 2} />
-          </div>
-          <span className="truncate">
-            {item.name}
-          </span>
-          {isActive && (
-            <motion.div
-              layoutId="activeSidebarIndicator"
-              className="mr-auto w-1.5 h-4 bg-emerald-500 rounded-full"
-              transition={{ type: "spring", stiffness: 350, damping: 30 }}
-            />
-          )}
-        </>
-      )}
+      {({ isActive }) => {
+        const effectiveActive =
+          item.path === '/recurring?tab=calendar'
+            ? location.pathname === '/recurring' && isCalendarTab
+            : item.path === '/recurring'
+            ? location.pathname === '/recurring' && !isCalendarTab
+            : isActive;
+
+        return (
+          <>
+            <div className={cn(
+              "transition-colors shrink-0",
+              effectiveActive ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300"
+            )}>
+              <item.icon size={isSubItem ? 17 : 19} strokeWidth={effectiveActive ? 2.5 : 2} />
+            </div>
+            <span className="truncate">
+              {item.name}
+            </span>
+            {effectiveActive && (
+              <motion.div
+                layoutId="activeSidebarIndicator"
+                className="mr-auto w-1.5 h-4 bg-emerald-500 rounded-full"
+                transition={{ type: "spring", stiffness: 350, damping: 30 }}
+              />
+            )}
+          </>
+        );
+      }}
     </NavLink>
   );
 };
