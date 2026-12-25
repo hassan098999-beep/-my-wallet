@@ -1,6 +1,6 @@
 import { getBudgetMonth, getBudgetRange, getWeekRange, formatCurrency } from "../../utils";
 import { Expense, Income, Goal, Account, Category, Gamaeya, Budget } from "../../types";
-import { updateDoc, arrayUnion, doc, collection, writeBatch, setDoc, deleteDoc, getDoc, getDocs, query, where } from 'firebase/firestore';
+import { updateDoc, arrayUnion, doc, collection, writeBatch, setDoc, deleteDoc, getDoc, getDocs, query, where, increment } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { safeParseISO } from '../../utils';
 import { calculateCategoryPace } from '../../utils/paceAnalysis';
@@ -16,8 +16,7 @@ export function useTransactions({ state, setState, user, evaluateAchievements, a
     const accRef = doc(db, 'users', uid, 'accounts', accountId);
     const accDoc = await getDoc(accRef);
     if (accDoc.exists()) {
-      const currentBalance = Number(accDoc.data().balance) || 0;
-      batch.update(accRef, { balance: currentBalance + delta });
+      batch.update(accRef, { balance: increment(delta) });
     } else {
       const stateAcc = state.accounts?.find((a: any) => a.id === accountId);
       const initialBalance = stateAcc ? Number(stateAcc.balance) || 0 : 0;

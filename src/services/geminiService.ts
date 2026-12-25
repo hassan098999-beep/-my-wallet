@@ -19,7 +19,7 @@ import {
 import { safeStorage } from "../utils";
 import { computeSpendingHabits, buildHabitsContextSummary } from "../utils/spendingHabits";
 
-export const MODEL_NAME = "gemini-3.8-flash";
+export const MODEL_NAME = "gemini-flash-latest";
 
 export const getApiKey = () => {
   if (typeof window !== 'undefined') {

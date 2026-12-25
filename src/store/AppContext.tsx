@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { showUndoToast } from '../utils/undoToast';
 import { addDays, addWeeks, addMonths, addYears } from 'date-fns';
@@ -105,6 +105,7 @@ interface AppContextType {
   toggleHideBalances: () => void;
   setAppPin: (pin: string | null) => Promise<boolean>;
   verifyAppPin: (pin: string) => Promise<boolean>;
+  pinLockoutUntil: number;
   user: { email: string; displayName?: string; uid?: string } | null;
   isAuthReady: boolean;
   setIsAddModalOpen: (open: boolean) => void;
@@ -198,8 +199,82 @@ const PRESERVED_STORAGE_KEYS = new Set<string>([
   'masarifi_user_name',
   'masarifi_offline_mode',
   'masarifi_app_pin',
+  'masarifi_app_pin_lockout',
   'gemini_api_key',
 ]);
+
+const PIN_STORAGE_KEY = 'masarifi_app_pin';
+const PIN_LOCKOUT_STORAGE_KEY = 'masarifi_app_pin_lockout';
+const PIN_HASH_PREFIX = 'sha256$';
+const MAX_PIN_ATTEMPTS = 5;
+const BASE_LOCKOUT_MS = 30_000;
+
+interface PinLockoutState {
+  attempts: number;
+  lockoutCount: number;
+  lockoutUntil: number;
+}
+
+const EMPTY_PIN_LOCKOUT: PinLockoutState = { attempts: 0, lockoutCount: 0, lockoutUntil: 0 };
+
+function isHashedPin(value: string | null): value is string {
+  return Boolean(value && /^sha256\$[0-9a-f]+\$[0-9a-f]{64}$/i.test(value));
+}
+
+function isLegacyPlainPin(value: string | null): value is string {
+  return Boolean(value && /^\d{4}$/.test(value));
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function generateSaltHex(length = 16): string {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
+}
+
+async function hashPinWithSalt(pin: string, saltHex: string): Promise<string> {
+  const data = new TextEncoder().encode(`${saltHex}:${pin}`);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return `${PIN_HASH_PREFIX}${saltHex}$${bytesToHex(new Uint8Array(digest))}`;
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function loadPinLockoutState(): PinLockoutState {
+  try {
+    const raw = safeStorage.getItem(PIN_LOCKOUT_STORAGE_KEY);
+    if (!raw) return { ...EMPTY_PIN_LOCKOUT };
+    const parsed = JSON.parse(raw);
+    const attempts = Number(parsed?.attempts);
+    const lockoutCount = Number(parsed?.lockoutCount);
+    const lockoutUntil = Number(parsed?.lockoutUntil);
+    return {
+      attempts: Number.isFinite(attempts) && attempts >= 0 ? Math.floor(attempts) : 0,
+      lockoutCount: Number.isFinite(lockoutCount) && lockoutCount >= 0 ? Math.floor(lockoutCount) : 0,
+      lockoutUntil: Number.isFinite(lockoutUntil) && lockoutUntil >= 0 ? Math.floor(lockoutUntil) : 0,
+    };
+  } catch {
+    return { ...EMPTY_PIN_LOCKOUT };
+  }
+}
+
+function savePinLockoutState(state: PinLockoutState): void {
+  if (state.attempts === 0 && state.lockoutCount === 0 && state.lockoutUntil === 0) {
+    safeStorage.removeItem(PIN_LOCKOUT_STORAGE_KEY);
+  } else {
+    safeStorage.setItem(PIN_LOCKOUT_STORAGE_KEY, JSON.stringify(state));
+  }
+}
 
 function loadStoredArray<T>(key: string, fallback: () => T[]): T[] {
   try {
@@ -491,13 +566,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const [appPin, setAppPinState] = useState<string | null>(() => {
-    const saved = safeStorage.getItem('masarifi_app_pin');
-    return saved && saved.length === 4 ? saved : null;
+    const saved = safeStorage.getItem(PIN_STORAGE_KEY);
+    return isHashedPin(saved) || isLegacyPlainPin(saved) ? saved : null;
   });
   const [isLocked, setIsLocked] = useState<boolean>(() => {
-    const saved = safeStorage.getItem('masarifi_app_pin');
-    return Boolean(saved && saved.length === 4);
+    const saved = safeStorage.getItem(PIN_STORAGE_KEY);
+    return isHashedPin(saved) || isLegacyPlainPin(saved);
   });
+  const initialPinLockout = useMemo(() => loadPinLockoutState(), []);
+  const pinLockoutRef = useRef<PinLockoutState>(initialPinLockout);
+  const [pinLockoutUntil, setPinLockoutUntil] = useState<number>(initialPinLockout.lockoutUntil);
+  const pinMigrationDoneRef = useRef<boolean>(false);
   const [autoLockMinutes, setAutoLockMinutesState] = useState<number>(() => {
     const raw = Number(safeStorage.getItem('masarifi_auto_lock_minutes'));
     return [0, 1, 5, 15].includes(raw) ? raw : 5;
@@ -531,28 +610,113 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsLocked(true);
     }
   }, [appPin]);
+  useEffect(() => {
+    if (pinMigrationDoneRef.current || !isLegacyPlainPin(appPin)) return;
+    pinMigrationDoneRef.current = true;
+    const plainPin = appPin;
+    let cancelled = false;
+    (async () => {
+      try {
+        const salt = generateSaltHex();
+        const hashed = await hashPinWithSalt(plainPin, salt);
+        if (cancelled) return;
+        if (safeStorage.getItem(PIN_STORAGE_KEY) !== plainPin) return;
+        safeStorage.setItem(PIN_STORAGE_KEY, hashed);
+        setAppPinState(hashed);
+      } catch {
+        pinMigrationDoneRef.current = false;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [appPin]);
+  const resetPinLockout = useCallback(() => {
+    const clean = { ...EMPTY_PIN_LOCKOUT };
+    pinLockoutRef.current = clean;
+    savePinLockoutState(clean);
+    setPinLockoutUntil(0);
+  }, []);
   const setAppPin = useCallback(async (pin: string | null): Promise<boolean> => {
     if (pin === null) {
       setAppPinState(null);
       setIsLocked(false);
-      safeStorage.removeItem('masarifi_app_pin');
+      safeStorage.removeItem(PIN_STORAGE_KEY);
+      resetPinLockout();
       return true;
     }
     if (!/^\d{4}$/.test(pin)) {
       toast.error('يجب أن يتكون رمز PIN من 4 أرقام');
       return false;
     }
-    setAppPinState(pin);
-    safeStorage.setItem('masarifi_app_pin', pin);
+    const salt = generateSaltHex();
+    const hashed = await hashPinWithSalt(pin, salt);
+    setAppPinState(hashed);
+    safeStorage.setItem(PIN_STORAGE_KEY, hashed);
+    resetPinLockout();
     return true;
-  }, []);
+  }, [resetPinLockout]);
   const verifyAppPin = useCallback(async (pin: string): Promise<boolean> => {
-    if (!appPin || pin === appPin) {
+    if (!appPin) {
+      resetPinLockout();
       setIsLocked(false);
       return true;
     }
+    const now = Date.now();
+    if (pinLockoutRef.current.lockoutUntil > now) {
+      setPinLockoutUntil(pinLockoutRef.current.lockoutUntil);
+      return false;
+    }
+    let matched = false;
+    if (isHashedPin(appPin)) {
+      const parts = appPin.split('$');
+      const saltHex = parts[1];
+      if (saltHex) {
+        const computed = await hashPinWithSalt(pin, saltHex);
+        matched = timingSafeEqual(computed, appPin);
+      }
+    } else if (isLegacyPlainPin(appPin)) {
+      matched = timingSafeEqual(pin, appPin);
+      if (matched) {
+        try {
+          const salt = generateSaltHex();
+          const hashed = await hashPinWithSalt(pin, salt);
+          safeStorage.setItem(PIN_STORAGE_KEY, hashed);
+          setAppPinState(hashed);
+          pinMigrationDoneRef.current = true;
+        } catch {
+          // Keep user unlocked if migration storage fails unexpectedly
+        }
+      }
+    }
+    if (matched) {
+      resetPinLockout();
+      setIsLocked(false);
+      return true;
+    }
+    const prev = pinLockoutRef.current;
+    const nextAttempts = prev.attempts + 1;
+    let next: PinLockoutState;
+    if (nextAttempts >= MAX_PIN_ATTEMPTS) {
+      const nextLockoutCount = prev.lockoutCount + 1;
+      const durationMs = BASE_LOCKOUT_MS * Math.pow(2, nextLockoutCount - 1);
+      next = {
+        attempts: 0,
+        lockoutCount: nextLockoutCount,
+        lockoutUntil: Date.now() + durationMs,
+      };
+    } else {
+      next = {
+        attempts: nextAttempts,
+        lockoutCount: prev.lockoutCount,
+        lockoutUntil: 0,
+      };
+    }
+    pinLockoutRef.current = next;
+    savePinLockoutState(next);
+    setPinLockoutUntil(next.lockoutUntil);
     return false;
-  }, [appPin]);
+  }, [appPin, resetPinLockout]);
 
   const [firstDayOfMonth] = useState(1);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -1776,6 +1940,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toggleHideBalances,
     setAppPin,
     verifyAppPin,
+    pinLockoutUntil,
     user,
     isAuthReady,
     setIsAddModalOpen,
@@ -1843,7 +2008,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     darkTone, setDarkTone, fontScale, setFontScale, density, setDensity, resetAppearance,
     userName, setUserName, achievements, bestStreak, autoRoundUpSetting, updateAutoRoundUpSetting,
     activeChallenge, updateActiveChallenge, offlineMode, toggleOfflineMode,
-    isPinSet, isLocked, lockApp, autoLockMinutes, setAutoLockMinutes, lastBackupAt, recordBackupNow, hideBalances, toggleHideBalances, setAppPin, verifyAppPin, user, isAuthReady,
+    isPinSet, isLocked, lockApp, autoLockMinutes, setAutoLockMinutes, lastBackupAt, recordBackupNow, hideBalances, toggleHideBalances, setAppPin, verifyAppPin, pinLockoutUntil, user, isAuthReady,
     dailyBudget, setDailyBudget,
     rollingBudgetEnabled, setRollingBudgetEnabled, firstDayOfMonth, notifications, aiInsights, resetData
   ]);

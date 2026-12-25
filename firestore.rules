@@ -42,8 +42,8 @@ service cloud.firestore {
 
     function isAdmin() {
       return isAuthenticated() &&
-        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
-          (request.auth.token.email == "hassan098999@gmail.com" && request.auth.token.email_verified == true));
+        request.auth.token.email == "hassan098999@gmail.com" &&
+        request.auth.token.email_verified == true;
     }
 
     // ===============================================================
@@ -178,6 +178,13 @@ service cloud.firestore {
       }
 
       match /gamaeyas/{gamaeyaId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId);
+        allow update: if isOwner(userId);
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      match /debts/{debtId} {
         allow read: if isOwner(userId) || isAdmin();
         allow create: if isOwner(userId);
         allow update: if isOwner(userId);
