@@ -551,7 +551,7 @@ const Analytics = () => {
         variants={itemVariants} 
         className="w-full max-w-full overflow-x-auto no-scrollbar py-0.5"
       >
-        <div className="flex items-center gap-1.5 p-1.5 bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-xl rounded-2xl border border-slate-200/50 dark:border-slate-700/50 min-w-full sm:min-w-0 sm:max-w-5xl sm:mx-auto">
+        <div className="flex items-center gap-1.5 p-1.5 bg-slate-100 dark:bg-slate-800/95 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 min-w-full sm:min-w-0 sm:max-w-5xl sm:mx-auto">
           {[
             { id: 'overview' as const, label: 'النظرة التنفيذية', icon: Activity },
             { id: 'health' as const, label: 'الصحة والادخار', icon: HeartPulse },
@@ -592,15 +592,7 @@ const Analytics = () => {
 
       {/* 3. Active Tab Content Panel */}
       <div className="relative min-h-[420px] w-full">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.15 }}
-            className="w-full"
-          >
+        <div key={activeTab} className="w-full animate-page-enter">
             {activeTab === 'overview' && (
               <OverviewSection
                 netBalance={netBalance}
@@ -717,8 +709,7 @@ const Analytics = () => {
                 itemVariants={itemVariants}
               />
             )}
-          </motion.div>
-        </AnimatePresence>
+        </div>
       </div>
 
       <ExportReportModal

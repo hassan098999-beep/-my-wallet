@@ -1,11 +1,10 @@
 import React, { useState, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import { PiggyBank, Target, Calculator, TrendingUp, SlidersHorizontal, ArrowLeft, Coins } from 'lucide-react';
-import { parseISO } from 'date-fns';
+import { subMonths } from 'date-fns';
 
 import { useAppContext } from '../store/AppContext';
-import { formatCurrency, hapticFeedback, getBudgetRange, getBudgetMonth, cn } from '../utils';
+import { formatCurrency, hapticFeedback, getBudgetRange, getBudgetMonth, safeParseISO, cn } from '../utils';
 import { Goal } from '../types';
 
 import PageHeader from '../components/ui/PageHeader';
@@ -67,15 +66,35 @@ export const SavingsPage = () => {
   // Monthly totals
   const monthlyTotals = useMemo(() => {
     const totalExpense = expenses
-      .filter(e => !e.isTransfer && parseISO(e.date) >= monthStart && parseISO(e.date) <= monthEnd)
+      .filter(e => !e.isTransfer && safeParseISO(e.date) >= monthStart && safeParseISO(e.date) <= monthEnd)
       .reduce((sum, e) => sum + e.amount, 0);
 
     const totalIncome = income
-      .filter(i => !i.isTransfer && parseISO(i.date) >= monthStart && parseISO(i.date) <= monthEnd)
+      .filter(i => !i.isTransfer && safeParseISO(i.date) >= monthStart && safeParseISO(i.date) <= monthEnd)
       .reduce((sum, i) => sum + i.amount, 0);
 
     return { totalExpense, totalIncome };
   }, [expenses, income, monthStart, monthEnd]);
+
+  // 3-month average monthly savings surplus (used for goal arrival forecasts when no custom target is set)
+  const estimatedMonthlySavingsRate = useMemo(() => {
+    const surpluses: number[] = [];
+    const now = new Date();
+    for (let i = 0; i < 3; i++) {
+      const mKey = getBudgetMonth(subMonths(now, i), firstDayOfMonth || 1);
+      const { start, end } = getBudgetRange(mKey, firstDayOfMonth || 1);
+      const inc = income
+        .filter(item => !item.isTransfer && safeParseISO(item.date) >= start && safeParseISO(item.date) <= end)
+        .reduce((sum, item) => sum + item.amount, 0);
+      if (inc <= 0) continue;
+      const exp = expenses
+        .filter(item => !item.isTransfer && safeParseISO(item.date) >= start && safeParseISO(item.date) <= end)
+        .reduce((sum, item) => sum + item.amount, 0);
+      surpluses.push(Math.max(0, inc - exp));
+    }
+    if (surpluses.length === 0) return 0;
+    return surpluses.reduce((sum, val) => sum + val, 0) / surpluses.length;
+  }, [income, expenses, firstDayOfMonth]);
 
   // Key metrics
   const totalSaved = useMemo(() => {
@@ -235,66 +254,44 @@ export const SavingsPage = () => {
       </div>
 
       {/* Tab Content */}
-      <AnimatePresence mode="wait">
+      <div key={activeTab} className="animate-page-enter">
         {activeTab === 'dashboard' && (
-          <motion.div
-            key="dashboard"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.15 }}
-          >
-            <MonthlySavingsDashboard
-              goals={standardGoals}
-              allGoals={goals}
-              categories={categories}
-              expenses={expenses}
-              income={income}
-              budgets={budgets}
-              firstDayOfMonth={firstDayOfMonth}
-              currency={currency}
-              onOpenAddGoal={() => {
-                setGoalToEdit(null);
-                setIsAddGoalOpen(true);
-              }}
-              onEditGoal={handleEditGoal}
-              onContribute={handleContribute}
-            />
-          </motion.div>
+          <MonthlySavingsDashboard
+            goals={standardGoals}
+            allGoals={goals}
+            categories={categories}
+            expenses={expenses}
+            income={income}
+            budgets={budgets}
+            firstDayOfMonth={firstDayOfMonth}
+            currency={currency}
+            onOpenAddGoal={() => {
+              setGoalToEdit(null);
+              setIsAddGoalOpen(true);
+            }}
+            onEditGoal={handleEditGoal}
+            onContribute={handleContribute}
+          />
         )}
 
         {activeTab === 'goals' && (
-          <motion.div
-            key="goals"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.15 }}
-          >
-            <GoalsGridView
-              goals={standardGoals}
-              categories={categories}
-              currency={currency}
-              onEditGoal={handleEditGoal}
-              onDeleteGoal={handleDeleteGoal}
-              onContribute={handleContribute}
-              onOpenAddGoal={() => {
-                setGoalToEdit(null);
-                setIsAddGoalOpen(true);
-              }}
-            />
-          </motion.div>
+          <GoalsGridView
+            goals={standardGoals}
+            categories={categories}
+            currency={currency}
+            estimatedMonthlySavingsRate={estimatedMonthlySavingsRate}
+            onEditGoal={handleEditGoal}
+            onDeleteGoal={handleDeleteGoal}
+            onContribute={handleContribute}
+            onOpenAddGoal={() => {
+              setGoalToEdit(null);
+              setIsAddGoalOpen(true);
+            }}
+          />
         )}
 
         {activeTab === 'piggy' && (
-          <motion.div
-            key="piggy"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.15 }}
-            className="space-y-4"
-          >
+          <div className="space-y-4">
             <div className="flex items-center justify-center">
               <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70">
                 <button
@@ -339,18 +336,11 @@ export const SavingsPage = () => {
                 <RoundUpManager />
               </div>
             )}
-          </motion.div>
+          </div>
         )}
 
         {activeTab === 'calculator' && (
-          <motion.div
-            key="calculator"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.15 }}
-            className="space-y-4"
-          >
+          <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-800/50">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
@@ -377,9 +367,9 @@ export const SavingsPage = () => {
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 md:p-6 border border-slate-200/70 dark:border-slate-800 shadow-xs">
               <SmartSavingsCalculator />
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
+      </div>
 
       {/* Add / Edit Goal Modal */}
       <AddGoalModal

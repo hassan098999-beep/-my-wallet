@@ -17,6 +17,7 @@ import {
   Achievement,
   AutoRoundUpSetting,
   SmartSavingChallenge,
+  PaymentMethod,
 } from '../types';
 import { formatCurrency, safeStorage } from '../utils';
 import {
@@ -109,6 +110,8 @@ interface AppContextType {
   setIsAddModalOpen: (open: boolean) => void;
   setEditingExpense: (exp: Expense | null) => void;
   setInitialGoalId: (id: string | null) => void;
+  setInitialModalType: (type: 'expense' | 'income' | 'transfer' | null) => void;
+  setInitialModalTemplate: (tpl: QuickModalTemplate | null) => void;
   login: (email?: string) => void;
   logout: () => void;
   addExpense: (exp: Omit<Expense, 'id'>) => Promise<void>;
@@ -288,6 +291,15 @@ function advanceRecurringDate(interval: RecurringInterval, currentDate: string):
   return next.toISOString().split('T')[0];
 }
 
+export interface QuickModalTemplate {
+  categoryId: string;
+  subcategoryId?: string;
+  amount: string;
+  note?: string;
+  accountId?: string;
+  paymentMethod?: PaymentMethod;
+}
+
 interface AddModalStateContextType {
   isAddModalOpen: boolean;
   setIsAddModalOpen: (open: boolean) => void;
@@ -295,6 +307,10 @@ interface AddModalStateContextType {
   setEditingExpense: (exp: Expense | null) => void;
   initialGoalId: string | null;
   setInitialGoalId: (id: string | null) => void;
+  initialModalType: 'expense' | 'income' | 'transfer' | null;
+  setInitialModalType: (type: 'expense' | 'income' | 'transfer' | null) => void;
+  initialModalTemplate: QuickModalTemplate | null;
+  setInitialModalTemplate: (tpl: QuickModalTemplate | null) => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -600,6 +616,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [initialGoalId, setInitialGoalId] = useState<string | null>(null);
+  const [initialModalType, setInitialModalType] = useState<'expense' | 'income' | 'transfer' | null>(null);
+  const [initialModalTemplate, setInitialModalTemplate] = useState<QuickModalTemplate | null>(null);
 
   const login = (email?: string) => {
     const targetEmail = (email && email.trim()) || safeStorage.getItem('masarifi_user_email') || 'hassan098999@gmail.com';
@@ -1701,6 +1719,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsAddModalOpen(false);
     setEditingExpense(null);
     setInitialGoalId(null);
+    setInitialModalType(null);
+    setInitialModalTemplate(null);
 
     if (!options?.silent) {
       toast.success('تم تصفير جميع البيانات والأرصدة بنجاح');
@@ -1761,6 +1781,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsAddModalOpen,
     setEditingExpense,
     setInitialGoalId,
+    setInitialModalType,
+    setInitialModalTemplate,
     login,
     logout,
     addExpense,
@@ -1833,7 +1855,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setEditingExpense,
     initialGoalId,
     setInitialGoalId,
-  }), [isAddModalOpen, editingExpense, initialGoalId]);
+    initialModalType,
+    setInitialModalType,
+    initialModalTemplate,
+    setInitialModalTemplate,
+  }), [isAddModalOpen, editingExpense, initialGoalId, initialModalType, initialModalTemplate]);
 
   return (
     <AppContext.Provider value={contextValue}>

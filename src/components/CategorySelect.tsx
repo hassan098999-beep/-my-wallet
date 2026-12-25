@@ -78,7 +78,7 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({ categories, sele
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 300, damping: 30 }}
-            className="absolute z-50 w-full mt-3 bg-white/80 dark:bg-slate-900/80 backdrop-blur-3xl rounded-2xl shadow-sm border border-white/20 dark:border-slate-800/20 py-3 max-h-80 flex flex-col"
+            className="absolute z-50 w-full mt-3 bg-white dark:bg-slate-900 rounded-2xl shadow-lg border border-slate-200/80 dark:border-slate-700/80 py-3 max-h-80 flex flex-col"
           >
             <div className="px-4 mb-2 shrink-0">
               <div className="relative">

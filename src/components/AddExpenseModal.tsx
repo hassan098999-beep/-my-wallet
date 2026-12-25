@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
-import { useAppContext } from '../store/AppContext';
+import { useAppContext, QuickModalTemplate } from '../store/AppContext';
 import { PaymentMethod, Expense, Category } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -47,6 +47,8 @@ interface AddExpenseModalProps {
   onClose: () => void;
   editExpenseData?: Expense;
   initialGoalId?: string;
+  initialType?: TransactionType;
+  initialTemplate?: QuickModalTemplate;
 }
 
 const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
@@ -55,6 +57,8 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   onClose,
   editExpenseData,
   initialGoalId,
+  initialType,
+  initialTemplate,
 }) => {
   const {
     categories,
@@ -309,9 +313,34 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     const validCategory =
       categories.find((c) => c.id === savedLastUsed.categoryId)?.id || categories[0]?.id || '';
 
+    if (initialTemplate) {
+      const tplAccount =
+        accounts.find((a) => a.id === initialTemplate.accountId)?.id || validAccount;
+      const tplCategory =
+        categories.find((c) => c.id === initialTemplate.categoryId)?.id || validCategory;
+      manualCategoryRef.current = true;
+      setType('expense');
+      setExpression(initialTemplate.amount || '0');
+      setCategoryId(tplCategory);
+      setSubcategoryId(initialTemplate.subcategoryId || '');
+      setIsAutoMatched(false);
+      setAccountId(tplAccount);
+      setToAccountId(validToAccount);
+      setDate(toLocalISODate());
+      setSource('');
+      setNote(initialTemplate.note || '');
+      setPaymentMethod(initialTemplate.paymentMethod || 'cash');
+      setGoalId('');
+      return;
+    }
+
     const sharedMatch = sharedNote ? inferCategoryFromNote(sharedNote, categories, expenses) : null;
 
-    setType(openInTransferMode ? 'transfer' : initialGoalId ? 'income' : 'expense');
+    setType(
+      openInTransferMode
+        ? 'transfer'
+        : initialType || (initialGoalId ? 'income' : 'expense')
+    );
     setExpression(sharedAmount || '0');
     setCategoryId(sharedMatch?.categoryId || validCategory);
     setSubcategoryId(sharedMatch?.subcategoryId || '');
@@ -327,7 +356,18 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
         : 'cash'
     );
     setGoalId(initialGoalId || '');
-  }, [isOpen, editExpenseData, isRealEdit, openInTransferMode, initialGoalId, categories, accounts, expenses]);
+  }, [
+    isOpen,
+    editExpenseData,
+    isRealEdit,
+    openInTransferMode,
+    initialGoalId,
+    initialType,
+    initialTemplate,
+    categories,
+    accounts,
+    expenses,
+  ]);
 
   // Lock body scroll while open
   useEffect(() => {

@@ -148,7 +148,7 @@ export const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
           </AnimatePresence>
 
           {/* Main Floating Bar */}
-          <div className="bg-slate-900/95 text-white shadow-2xl border border-slate-700/80 backdrop-blur-xl rounded-2xl p-2.5 sm:px-3.5 sm:py-3 space-y-2 sm:space-y-0 sm:flex sm:items-center sm:justify-between gap-2">
+          <div className="bg-slate-900 text-white shadow-2xl border border-slate-700/80 rounded-2xl p-2.5 sm:px-3.5 sm:py-3 space-y-2 sm:space-y-0 sm:flex sm:items-center sm:justify-between gap-2">
             <div className="flex items-center justify-between sm:justify-start gap-2.5 px-1">
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-500 text-white">

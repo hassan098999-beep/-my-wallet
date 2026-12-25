@@ -1,12 +1,11 @@
-import React, { useState, useMemo } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAppContext } from "../store/AppContext";
-import { cn, hapticFeedback } from "../utils";
-import { parseISO, isBefore, isSameDay } from "date-fns";
-import { DownloadCloud, Download, Banknote, CreditCard, ArrowDownUp, Trash, History, Wallet } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
-import { Expense, PaymentMethod } from "../types";
+import { cn, hapticFeedback, safeParseISO } from "../utils";
+import { isBefore, isSameDay } from "date-fns";
+import { DownloadCloud, Download, Banknote, CreditCard, ArrowDownUp, History, Wallet } from "lucide-react";
+import { Account, Category, Expense, PaymentMethod } from "../types";
 
 import { useWindowSize } from "../hooks/useWindowSize";
 import { useDebounce } from "../hooks/useDebounce";
@@ -15,15 +14,64 @@ import PageHeader from "../components/ui/PageHeader";
 import { SeptemberToAugustBanner } from "../components/SeptemberToAugustBanner";
 import { TransactionsSummary } from "../components/transactions/TransactionsSummary";
 import { TransactionsFilters } from "../components/transactions/TransactionsFilters";
-import { TransactionsChart } from "../components/transactions/TransactionsChart";
 import { TransactionsList } from "../components/transactions/TransactionsList";
-import { EditTransactionModal } from "../components/transactions/EditTransactionModal";
-import { SplitExpenseModal } from "../components/transactions/SplitExpenseModal";
-import { QuickEditAmountModal } from "../components/transactions/QuickEditAmountModal";
-import { DeleteConfirmModal } from "../components/transactions/DeleteConfirmModal";
-import { ExportReportModal } from "../components/ExportReportModal";
-import { BulkActionsBar } from "../components/transactions/BulkActionsBar";
-import IncomePage from "./settings/Income";
+
+const TransactionsChart = lazy(() =>
+  import("../components/transactions/TransactionsChart").then((m) => ({
+    default: m.TransactionsChart,
+  }))
+);
+const EditTransactionModal = lazy(() =>
+  import("../components/transactions/EditTransactionModal").then((m) => ({
+    default: m.EditTransactionModal,
+  }))
+);
+const SplitExpenseModal = lazy(() => import("../components/transactions/SplitExpenseModal"));
+const QuickEditAmountModal = lazy(() =>
+  import("../components/transactions/QuickEditAmountModal").then((m) => ({
+    default: m.QuickEditAmountModal,
+  }))
+);
+const DeleteConfirmModal = lazy(() =>
+  import("../components/transactions/DeleteConfirmModal").then((m) => ({
+    default: m.DeleteConfirmModal,
+  }))
+);
+const ExportReportModal = lazy(() => import("../components/ExportReportModal"));
+const BulkActionsBar = lazy(() =>
+  import("../components/transactions/BulkActionsBar").then((m) => ({
+    default: m.BulkActionsBar,
+  }))
+);
+const IncomePage = lazy(() => import("./settings/Income"));
+
+const PAGE_SIZE = 20;
+
+const getPaymentLabel = (method: PaymentMethod) => {
+  switch (method) {
+    case "cash":
+      return "كاش";
+    case "card":
+      return "بطاقة";
+    case "transfer":
+      return "تحويل";
+    default:
+      return method;
+  }
+};
+
+const getPaymentIcon = (method: PaymentMethod) => {
+  switch (method) {
+    case "cash":
+      return <Banknote size={14} />;
+    case "card":
+      return <CreditCard size={14} />;
+    case "transfer":
+      return <ArrowDownUp size={14} />;
+    default:
+      return <CreditCard size={14} />;
+  }
+};
 
 const Transactions = () => {
   const { width } = useWindowSize();
@@ -104,83 +152,31 @@ const Transactions = () => {
     useState<PaymentMethod>("cash");
   const [editNote, setEditNote] = useState("");
 
-  const filteredTransactions = useMemo(() => {
-    const all = [
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, Category>();
+    for (const c of categories) map.set(c.id, c);
+    return map;
+  }, [categories]);
+
+  const accountMap = useMemo(() => {
+    const map = new Map<string, Account>();
+    for (const a of accounts) map.set(a.id, a);
+    return map;
+  }, [accounts]);
+
+  // Single merged source list reused across filtering, prev-period stats, and bulk selection
+  const allTransactions = useMemo(
+    () => [
       ...expenses.map((e) => ({ ...e, type: "expense" as const })),
       ...income.map((i) => ({ ...i, type: "income" as const })),
-    ];
+    ],
+    [expenses, income]
+  );
 
-    const parsedStartDate = startDate ? parseISO(startDate) : null;
-    const parsedEndDate = endDate ? parseISO(endDate) : null;
-    const lowerSearchTerm = debouncedSearchTerm.toLowerCase();
-
-    return all
-      .filter((t) => {
-        const isExpense = t.type === "expense";
-        const matchesSearch = isExpense
-          ? ((t as any).note || "").toLowerCase().includes(lowerSearchTerm) ||
-            (categories.find((c) => c.id === (t as any).categoryId)?.name || "")
-              .toLowerCase()
-              .includes(lowerSearchTerm)
-          : (t as any).source.toLowerCase().includes(lowerSearchTerm);
-
-        const matchesType =
-          transactionType === "all" || t.type === transactionType;
-        const matchesCategory =
-          categoryFilter.length === 0 ||
-          (isExpense && categoryFilter.includes((t as any).categoryId));
-        const matchesTypeFilter =
-          !typeFilter ||
-          (isExpense &&
-            categories.find((c) => c.id === (t as any).categoryId)?.type ===
-              typeFilter);
-        const matchesAccount = !accountFilter || t.accountId === accountFilter;
-        const matchesPaymentMethod =
-          paymentMethodFilter === "all" ||
-          (isExpense && (t as any).paymentMethod === paymentMethodFilter);
-
-        const tDate = t.parsedDate || parseISO(t.date);
-        const matchesStartDate =
-          !parsedStartDate ||
-          isBefore(parsedStartDate, tDate) ||
-          isSameDay(parsedStartDate, tDate);
-        const matchesEndDate =
-          !parsedEndDate ||
-          isBefore(tDate, parsedEndDate) ||
-          isSameDay(tDate, parsedEndDate);
-
-        const matchesMinAmount =
-          !minAmount || t.amount >= parseFloat(minAmount);
-        const matchesMaxAmount =
-          !maxAmount || t.amount <= parseFloat(maxAmount);
-
-        return (
-          matchesSearch &&
-          matchesType &&
-          matchesCategory &&
-          matchesTypeFilter &&
-          matchesAccount &&
-          matchesPaymentMethod &&
-          matchesStartDate &&
-          matchesEndDate &&
-          matchesMinAmount &&
-          matchesMaxAmount
-        );
-      })
-      .sort((a, b) => {
-        if (sortField === "amount") {
-          return sortOrder === "desc"
-            ? b.amount - a.amount
-            : a.amount - b.amount;
-        } else {
-          const dateA = (a.parsedDate || parseISO(a.date)).getTime();
-          const dateB = (b.parsedDate || parseISO(b.date)).getTime();
-          return sortOrder === "desc" ? dateB - dateA : dateA - dateB;
-        }
-      });
+  // Reset pagination when active search/filter/sort criteria change
+  useEffect(() => {
+    setDisplayLimit(PAGE_SIZE);
   }, [
-    expenses,
-    income,
     debouncedSearchTerm,
     transactionType,
     categoryFilter,
@@ -193,7 +189,77 @@ const Transactions = () => {
     sortField,
     accountFilter,
     paymentMethodFilter,
-    categories,
+  ]);
+
+  const filteredTransactions = useMemo(() => {
+    const parsedStartDate = startDate ? safeParseISO(startDate) : null;
+    const parsedEndDate = endDate ? safeParseISO(endDate) : null;
+    const minVal = minAmount ? parseFloat(minAmount) : null;
+    const maxVal = maxAmount ? parseFloat(maxAmount) : null;
+    const lowerSearchTerm = debouncedSearchTerm.trim().toLowerCase();
+    const categorySet = categoryFilter.length > 0 ? new Set(categoryFilter) : null;
+
+    return allTransactions
+      .filter((t) => {
+        const isExpense = t.type === "expense";
+        const cat = isExpense ? categoryMap.get((t as any).categoryId) : undefined;
+
+        if (transactionType !== "all" && t.type !== transactionType) return false;
+        if (categorySet && (!isExpense || !categorySet.has((t as any).categoryId))) return false;
+        if (typeFilter && (!isExpense || cat?.type !== typeFilter)) return false;
+        if (accountFilter && t.accountId !== accountFilter) return false;
+        if (
+          paymentMethodFilter !== "all" &&
+          (!isExpense || (t as any).paymentMethod !== paymentMethodFilter)
+        ) {
+          return false;
+        }
+        if (minVal !== null && !Number.isNaN(minVal) && t.amount < minVal) return false;
+        if (maxVal !== null && !Number.isNaN(maxVal) && t.amount > maxVal) return false;
+
+        if (lowerSearchTerm) {
+          const matchesSearch = isExpense
+            ? ((t as any).note || "").toLowerCase().includes(lowerSearchTerm) ||
+              (cat?.name || "").toLowerCase().includes(lowerSearchTerm)
+            : ((t as any).source || "").toLowerCase().includes(lowerSearchTerm);
+          if (!matchesSearch) return false;
+        }
+
+        if (parsedStartDate || parsedEndDate) {
+          const tDate = t.parsedDate || safeParseISO(t.date);
+          if (parsedStartDate && !isBefore(parsedStartDate, tDate) && !isSameDay(parsedStartDate, tDate)) {
+            return false;
+          }
+          if (parsedEndDate && !isBefore(tDate, parsedEndDate) && !isSameDay(tDate, parsedEndDate)) {
+            return false;
+          }
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortField === "amount") {
+          return sortOrder === "desc" ? b.amount - a.amount : a.amount - b.amount;
+        }
+        const dateA = (a.parsedDate || safeParseISO(a.date)).getTime();
+        const dateB = (b.parsedDate || safeParseISO(b.date)).getTime();
+        return sortOrder === "desc" ? dateB - dateA : dateA - dateB;
+      });
+  }, [
+    allTransactions,
+    categoryMap,
+    debouncedSearchTerm,
+    transactionType,
+    categoryFilter,
+    typeFilter,
+    startDate,
+    endDate,
+    minAmount,
+    maxAmount,
+    sortOrder,
+    sortField,
+    accountFilter,
+    paymentMethodFilter,
   ]);
 
   const activeFiltersCount = useMemo(() => {
@@ -262,8 +328,7 @@ const Transactions = () => {
       });
     }
     if (accountFilter) {
-      const accName =
-        accounts.find((a) => a.id === accountFilter)?.name || "حساب";
+      const accName = accountMap.get(accountFilter)?.name || "حساب";
       list.push({
         id: "account",
         label: `الحساب: ${accName}`,
@@ -308,55 +373,52 @@ const Transactions = () => {
     minAmount,
     maxAmount,
     categories,
-    accounts,
+    accountMap,
   ]);
 
-  const handleDatePreset = (
-    preset: "today" | "week" | "month" | "year" | "all",
-  ) => {
-    hapticFeedback("light");
-    const today = new Date();
-    switch (preset) {
-      case "today": {
-        const todayStr = today.toISOString().split("T")[0];
-        setStartDate(todayStr);
-        setEndDate(todayStr);
-        break;
+  const handleDatePreset = useCallback(
+    (preset: "today" | "week" | "month" | "year" | "all") => {
+      hapticFeedback("light");
+      const today = new Date();
+      switch (preset) {
+        case "today": {
+          const todayStr = today.toISOString().split("T")[0];
+          setStartDate(todayStr);
+          setEndDate(todayStr);
+          break;
+        }
+        case "week": {
+          const first = today.getDate() - today.getDay();
+          const firstDay = new Date(today.getFullYear(), today.getMonth(), first);
+          const lastDay = new Date(today.getFullYear(), today.getMonth(), first + 6);
+          setStartDate(firstDay.toISOString().split("T")[0]);
+          setEndDate(lastDay.toISOString().split("T")[0]);
+          break;
+        }
+        case "month": {
+          const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+          const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+          setStartDate(firstDay.toISOString().split("T")[0]);
+          setEndDate(lastDay.toISOString().split("T")[0]);
+          break;
+        }
+        case "year": {
+          const currentYear = today.getFullYear();
+          setStartDate(`${currentYear}-01-01`);
+          setEndDate(`${currentYear}-12-31`);
+          break;
+        }
+        case "all":
+        default:
+          setStartDate("");
+          setEndDate("");
+          break;
       }
-      case "week": {
-        const first = today.getDate() - today.getDay();
-        const firstDay = new Date(today.setDate(first));
-        const lastDay = new Date(today.setDate(first + 6));
-        setStartDate(firstDay.toISOString().split("T")[0]);
-        setEndDate(lastDay.toISOString().split("T")[0]);
-        break;
-      }
-      case "month": {
-        const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-        const lastDay = new Date(
-          today.getFullYear(),
-          today.getMonth() + 1,
-          0,
-        );
-        setStartDate(firstDay.toISOString().split("T")[0]);
-        setEndDate(lastDay.toISOString().split("T")[0]);
-        break;
-      }
-      case "year": {
-        const currentYear = today.getFullYear();
-        setStartDate(`${currentYear}-01-01`);
-        setEndDate(`${currentYear}-12-31`);
-        break;
-      }
-      case "all":
-      default:
-        setStartDate("");
-        setEndDate("");
-        break;
-    }
-  };
+    },
+    []
+  );
 
-  const clearAllFilters = () => {
+  const clearAllFilters = useCallback(() => {
     setSearchTerm("");
     setCategoryFilter([]);
     setTypeFilter("");
@@ -368,12 +430,12 @@ const Transactions = () => {
     setSortOrder("desc");
     setAccountFilter("");
     setPaymentMethodFilter("all");
-  };
+  }, []);
 
   const prevDateRange = useMemo(() => {
     if (!startDate || !endDate) return null;
-    const parsedStart = parseISO(startDate);
-    const parsedEnd = parseISO(endDate);
+    const parsedStart = safeParseISO(startDate);
+    const parsedEnd = safeParseISO(endDate);
     const duration = parsedEnd.getTime() - parsedStart.getTime();
     const shift = duration + 24 * 60 * 60 * 1000;
     return {
@@ -384,64 +446,55 @@ const Transactions = () => {
 
   const { prevTotalIncome, prevTotalExpenses } = useMemo(() => {
     if (!prevDateRange) return { prevTotalIncome: null, prevTotalExpenses: null };
-    const all = [
-      ...expenses.map((e) => ({ ...e, type: "expense" as const })),
-      ...income.map((i) => ({ ...i, type: "income" as const })),
-    ];
-    const lowerSearchTerm = debouncedSearchTerm.toLowerCase();
+    const lowerSearchTerm = debouncedSearchTerm.trim().toLowerCase();
+    const categorySet = categoryFilter.length > 0 ? new Set(categoryFilter) : null;
+    const minVal = minAmount ? parseFloat(minAmount) : null;
+    const maxVal = maxAmount ? parseFloat(maxAmount) : null;
 
     let pIncome = 0;
     let pExpenses = 0;
 
-    all.forEach((t) => {
+    for (const t of allTransactions) {
+      if ((t as any).isTransfer) continue;
       const isExpense = t.type === "expense";
-      
-      if (isExpense && (t as any).isTransfer) return;
-      if (!isExpense && (t as any).isTransfer) return;
-
-      const matchesSearch = isExpense
-        ? ((t as any).note || "").toLowerCase().includes(lowerSearchTerm) ||
-          (categories.find((c) => c.id === (t as any).categoryId)?.name || "")
-            .toLowerCase()
-            .includes(lowerSearchTerm)
-        : (t as any).source.toLowerCase().includes(lowerSearchTerm);
-
-      const matchesType = transactionType === "all" || t.type === transactionType;
-      const matchesCategory =
-        categoryFilter.length === 0 ||
-        (isExpense && categoryFilter.includes((t as any).categoryId));
-      const matchesTypeFilter = !typeFilter || (isExpense && categories.find((c) => c.id === (t as any).categoryId)?.type === typeFilter);
-      const matchesAccount = !accountFilter || t.accountId === accountFilter;
-      const matchesPaymentMethod = paymentMethodFilter === "all" || (isExpense && (t as any).paymentMethod === paymentMethodFilter);
-      const matchesMinAmount = !minAmount || t.amount >= parseFloat(minAmount);
-      const matchesMaxAmount = !maxAmount || t.amount <= parseFloat(maxAmount);
-
+      if (transactionType !== "all" && t.type !== transactionType) continue;
+      if (categorySet && (!isExpense || !categorySet.has((t as any).categoryId))) continue;
+      if (accountFilter && t.accountId !== accountFilter) continue;
       if (
-        matchesSearch &&
-        matchesType &&
-        matchesCategory &&
-        matchesTypeFilter &&
-        matchesAccount &&
-        matchesPaymentMethod &&
-        matchesMinAmount &&
-        matchesMaxAmount
+        paymentMethodFilter !== "all" &&
+        (!isExpense || (t as any).paymentMethod !== paymentMethodFilter)
       ) {
-        const tDate = t.parsedDate || parseISO(t.date);
-        if (
-          (isBefore(prevDateRange.start, tDate) || isSameDay(prevDateRange.start, tDate)) &&
-          (isBefore(tDate, prevDateRange.end) || isSameDay(tDate, prevDateRange.end))
-        ) {
-          if (isExpense) pExpenses += t.amount;
-          else pIncome += t.amount;
-        }
+        continue;
       }
-    });
+      if (minVal !== null && !Number.isNaN(minVal) && t.amount < minVal) continue;
+      if (maxVal !== null && !Number.isNaN(maxVal) && t.amount > maxVal) continue;
+
+      const cat = isExpense ? categoryMap.get((t as any).categoryId) : undefined;
+      if (typeFilter && (!isExpense || cat?.type !== typeFilter)) continue;
+
+      if (lowerSearchTerm) {
+        const matchesSearch = isExpense
+          ? ((t as any).note || "").toLowerCase().includes(lowerSearchTerm) ||
+            (cat?.name || "").toLowerCase().includes(lowerSearchTerm)
+          : ((t as any).source || "").toLowerCase().includes(lowerSearchTerm);
+        if (!matchesSearch) continue;
+      }
+
+      const tDate = t.parsedDate || safeParseISO(t.date);
+      if (
+        (isBefore(prevDateRange.start, tDate) || isSameDay(prevDateRange.start, tDate)) &&
+        (isBefore(tDate, prevDateRange.end) || isSameDay(tDate, prevDateRange.end))
+      ) {
+        if (isExpense) pExpenses += t.amount;
+        else pIncome += t.amount;
+      }
+    }
 
     return { prevTotalIncome: pIncome, prevTotalExpenses: pExpenses };
   }, [
     prevDateRange,
-    expenses,
-    income,
+    allTransactions,
+    categoryMap,
     debouncedSearchTerm,
     transactionType,
     categoryFilter,
@@ -450,229 +503,174 @@ const Transactions = () => {
     maxAmount,
     accountFilter,
     paymentMethodFilter,
-    categories,
   ]);
 
-  const totalIncome = useMemo(
-    () =>
-      filteredTransactions
-        .filter((t) => t.type === "income" && !(t as any).isTransfer)
-        .reduce((sum, t) => sum + t.amount, 0),
-    [filteredTransactions],
-  );
+  // Single-pass summary calculation across filteredTransactions
+  const { totalIncome, totalExpenses, dailyAverageExpense, daysCount, topTransaction } = useMemo(() => {
+    let inc = 0;
+    let exp = 0;
+    let expCount = 0;
+    let minMs = Infinity;
+    let maxMs = -Infinity;
+    let maxNonTransfer: any = null;
+    let maxAny: any = null;
 
-  const totalExpenses = useMemo(
-    () =>
-      filteredTransactions
-        .filter((t) => t.type === "expense" && !(t as any).isTransfer)
-        .reduce((sum, t) => sum + t.amount, 0),
-    [filteredTransactions],
-  );
+    for (const t of filteredTransactions) {
+      if (!maxAny || t.amount > maxAny.amount) maxAny = t;
+      if ((t as any).isTransfer) continue;
+      if (!maxNonTransfer || t.amount > maxNonTransfer.amount) maxNonTransfer = t;
+
+      if (t.type === "income") {
+        inc += t.amount;
+      } else {
+        exp += t.amount;
+        expCount++;
+        const ms = (t.parsedDate || safeParseISO(t.date)).getTime();
+        if (!Number.isNaN(ms)) {
+          if (ms < minMs) minMs = ms;
+          if (ms > maxMs) maxMs = ms;
+        }
+      }
+    }
+
+    let days = 1;
+    let avg = 0;
+    if (expCount > 0 && exp > 0) {
+      if (startDate && endDate) {
+        const sMs = safeParseISO(startDate).getTime();
+        const eMs = safeParseISO(endDate).getTime();
+        if (!Number.isNaN(sMs) && !Number.isNaN(eMs) && eMs >= sMs) {
+          days = Math.max(1, Math.ceil((eMs - sMs) / (1000 * 60 * 60 * 24)) + 1);
+        }
+      } else if (minMs !== Infinity && maxMs !== -Infinity) {
+        days = Math.max(1, Math.ceil((maxMs - minMs) / (1000 * 60 * 60 * 24)) + 1);
+      }
+      avg = exp / days;
+    }
+
+    const maxTx = maxNonTransfer || maxAny;
+    let topTx: {
+      amount: number;
+      categoryName: string;
+      type: "expense" | "income";
+      note: string;
+    } | null = null;
+
+    if (maxTx) {
+      const isExpense = maxTx.type === "expense";
+      const cat = isExpense ? categoryMap.get(maxTx.categoryId) : undefined;
+      topTx = {
+        amount: maxTx.amount,
+        categoryName: isExpense
+          ? cat?.name || maxTx.note || "مصروف"
+          : maxTx.source || "دخل",
+        type: maxTx.type as "expense" | "income",
+        note: maxTx.note || "",
+      };
+    }
+
+    return {
+      totalIncome: inc,
+      totalExpenses: exp,
+      dailyAverageExpense: avg,
+      daysCount: days,
+      topTransaction: topTx,
+    };
+  }, [filteredTransactions, startDate, endDate, categoryMap]);
 
   const incomeDiff = useMemo(() => {
     if (prevTotalIncome === null) return null;
-    return prevTotalIncome > 0 ? ((totalIncome - prevTotalIncome) / prevTotalIncome) * 100 : (totalIncome > 0 ? 100 : 0);
+    return prevTotalIncome > 0
+      ? ((totalIncome - prevTotalIncome) / prevTotalIncome) * 100
+      : totalIncome > 0
+      ? 100
+      : 0;
   }, [totalIncome, prevTotalIncome]);
 
   const expenseDiff = useMemo(() => {
     if (prevTotalExpenses === null) return null;
-    return prevTotalExpenses > 0 ? ((totalExpenses - prevTotalExpenses) / prevTotalExpenses) * 100 : (totalExpenses > 0 ? 100 : 0);
+    return prevTotalExpenses > 0
+      ? ((totalExpenses - prevTotalExpenses) / prevTotalExpenses) * 100
+      : totalExpenses > 0
+      ? 100
+      : 0;
   }, [totalExpenses, prevTotalExpenses]);
 
-  const { dailyAverageExpense, daysCount } = useMemo(() => {
-    const filteredExpensesList = filteredTransactions.filter(
-      (t) => t.type === "expense" && !(t as any).isTransfer
-    );
-    const totalExp = filteredExpensesList.reduce((sum, t) => sum + t.amount, 0);
-
-    if (filteredExpensesList.length === 0 || totalExp === 0) {
-      return { dailyAverageExpense: 0, daysCount: 1 };
-    }
-
-    let days = 1;
-    if (startDate && endDate) {
-      const startMs = parseISO(startDate).getTime();
-      const endMs = parseISO(endDate).getTime();
-      if (!isNaN(startMs) && !isNaN(endMs) && endMs >= startMs) {
-        days = Math.max(1, Math.ceil((endMs - startMs) / (1000 * 60 * 60 * 24)) + 1);
-      }
-    } else {
-      const timestamps = filteredExpensesList
-        .map((t) => {
-          const d = t.parsedDate || parseISO(t.date);
-          return d.getTime();
-        })
-        .filter((t) => !isNaN(t));
-
-      if (timestamps.length > 0) {
-        const minMs = Math.min(...timestamps);
-        const maxMs = Math.max(...timestamps);
-        const diffDays = Math.ceil((maxMs - minMs) / (1000 * 60 * 60 * 24)) + 1;
-        days = Math.max(1, diffDays);
-      }
-    }
-
-    return {
-      dailyAverageExpense: totalExp / days,
-      daysCount: days,
-    };
-  }, [filteredTransactions, startDate, endDate]);
-
-  const topTransaction = useMemo(() => {
-    if (filteredTransactions.length === 0) return null;
-
-    const nonTransfers = filteredTransactions.filter((t) => !(t as any).isTransfer);
-    const candidates = nonTransfers.length > 0 ? nonTransfers : filteredTransactions;
-
-    let maxTx: any = null;
-    for (const t of candidates) {
-      if (!maxTx || t.amount > maxTx.amount) {
-        maxTx = t;
-      }
-    }
-
-    if (!maxTx) return null;
-
-    const isExpense = maxTx.type === "expense";
-    let categoryName = "";
-    if (isExpense) {
-      const cat = categories.find((c) => c.id === maxTx.categoryId);
-      categoryName = cat ? cat.name : (maxTx.note || "مصروف");
-    } else {
-      categoryName = maxTx.source || "دخل";
-    }
-
-    return {
-      amount: maxTx.amount,
-      categoryName,
-      type: maxTx.type as "expense" | "income",
-      note: maxTx.note || "",
-    };
-  }, [filteredTransactions, categories]);
-
   const categoryData = useMemo(() => {
-    const data: { name: string; value: number; color: string }[] = [];
-    const relevantTransactions = filteredTransactions.filter(
-      (t) => t.type === (transactionType === "income" ? "income" : "expense"),
-    );
-
-    if (transactionType === "income") {
-      const sources: { [key: string]: number } = {};
-      relevantTransactions.forEach((t) => {
+    const targetType = transactionType === "income" ? "income" : "expense";
+    if (targetType === "income") {
+      const sources: Record<string, number> = {};
+      for (const t of filteredTransactions) {
+        if (t.type !== "income") continue;
         const source = (t as any).source || "أخرى";
         sources[source] = (sources[source] || 0) + t.amount;
-      });
-      Object.entries(sources).forEach(([name, value]) => {
-        data.push({ name, value, color: "#10b981" });
-      });
-    } else {
-      const cats: {
-        [key: string]: { value: number; color: string; name: string };
-      } = {};
-      relevantTransactions.forEach((t) => {
-        const cat = categories.find((c) => c.id === (t as any).categoryId);
-        if (cat) {
-          if (!cats[cat.id]) {
-            cats[cat.id] = { value: 0, color: cat.color, name: cat.name };
-          }
-          cats[cat.id].value += t.amount;
-        }
-      });
-      Object.values(cats).forEach((c) => data.push(c));
+      }
+      return Object.entries(sources)
+        .map(([name, value]) => ({ name, value, color: "#10b981" }))
+        .sort((a, b) => b.value - a.value);
     }
 
-    return data.sort((a, b) => b.value - a.value);
-  }, [filteredTransactions, transactionType, categories]);
+    const cats: Record<string, { value: number; color: string; name: string }> = {};
+    for (const t of filteredTransactions) {
+      if (t.type !== "expense") continue;
+      const cat = categoryMap.get((t as any).categoryId);
+      if (!cat) continue;
+      if (!cats[cat.id]) {
+        cats[cat.id] = { value: 0, color: cat.color, name: cat.name };
+      }
+      cats[cat.id].value += t.amount;
+    }
+    return Object.values(cats).sort((a, b) => b.value - a.value);
+  }, [filteredTransactions, transactionType, categoryMap]);
 
   const visibleTransactions = useMemo(
     () => filteredTransactions.slice(0, displayLimit),
-    [filteredTransactions, displayLimit],
+    [filteredTransactions, displayLimit]
   );
 
   const hasMore = filteredTransactions.length > displayLimit;
 
-  const loadMore = () => {
-    setDisplayLimit((prev) => prev + 20);
-  };
+  const loadMore = useCallback(() => {
+    setDisplayLimit((prev) => prev + PAGE_SIZE);
+  }, []);
 
-  const getPaymentLabel = (method: PaymentMethod) => {
-    switch (method) {
-      case "cash":
-        return "كاش";
-      case "card":
-        return "بطاقة";
-      case "transfer":
-        return "تحويل";
-      default:
-        return method;
-    }
-  };
-
-  const getPaymentIcon = (method: PaymentMethod) => {
-    switch (method) {
-      case "cash":
-        return <Banknote size={14} />;
-      case "card":
-        return <CreditCard size={14} />;
-      case "transfer":
-        return <ArrowDownUp size={14} />;
-      default:
-        return <CreditCard size={14} />;
-    }
-  };
-
-
-  const handleToggleSelectTransaction = (transaction: any) => {
+  const handleToggleSelectTransaction = useCallback((transaction: any) => {
     const key = `${transaction.type}-${transaction.id}`;
     setSelectedKeys((prev) => {
       const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const handleToggleSelectionMode = useCallback(() => {
+    hapticFeedback("medium");
+    setIsSelectionMode((prev) => {
+      if (prev) setSelectedKeys(new Set());
+      return !prev;
+    });
+  }, []);
+
+  const handleSelectAllVisible = useCallback(() => {
+    hapticFeedback("light");
+    const visibleKeys = visibleTransactions.map((t) => `${t.type}-${t.id}`);
+    setSelectedKeys((prev) => {
+      const allSelected = visibleKeys.every((k) => prev.has(k));
+      const next = new Set(prev);
+      if (allSelected) {
+        visibleKeys.forEach((k) => next.delete(k));
       } else {
-        next.add(key);
+        visibleKeys.forEach((k) => next.add(k));
       }
       return next;
     });
-  };
-
-  const handleToggleSelectionMode = () => {
-    hapticFeedback("medium");
-    if (isSelectionMode) {
-      setIsSelectionMode(false);
-      setSelectedKeys(new Set());
-    } else {
-      setIsSelectionMode(true);
-    }
-  };
-
-  const handleSelectAllVisible = () => {
-    hapticFeedback("light");
-    const visibleKeys = visibleTransactions.map((t) => `${t.type}-${t.id}`);
-    const allSelected = visibleKeys.every((k) => selectedKeys.has(k));
-
-    if (allSelected) {
-      setSelectedKeys((prev) => {
-        const next = new Set(prev);
-        visibleKeys.forEach((k) => next.delete(k));
-        return next;
-      });
-    } else {
-      setSelectedKeys((prev) => {
-        const next = new Set(prev);
-        visibleKeys.forEach((k) => next.add(k));
-        return next;
-      });
-    }
-  };
+  }, [visibleTransactions]);
 
   const selectedTransactionsToDelete = useMemo(() => {
     if (selectedKeys.size === 0) return [];
-    const all = [
-      ...expenses.map((e) => ({ ...e, type: "expense" as const })),
-      ...income.map((i) => ({ ...i, type: "income" as const })),
-    ];
-    return all.filter((t) => selectedKeys.has(`${t.type}-${t.id}`));
-  }, [selectedKeys, expenses, income]);
+    return allTransactions.filter((t) => selectedKeys.has(`${t.type}-${t.id}`));
+  }, [selectedKeys, allTransactions]);
 
   const selectedExpenses = useMemo(
     () => selectedTransactionsToDelete.filter((t) => t.type === "expense"),
@@ -680,82 +678,87 @@ const Transactions = () => {
   );
 
   const selectedTotalAmount = useMemo(
-    () =>
-      selectedTransactionsToDelete.reduce(
-        (sum, t) => sum + (Number(t.amount) || 0),
-        0
-      ),
+    () => selectedTransactionsToDelete.reduce((sum, t) => sum + (Number(t.amount) || 0), 0),
     [selectedTransactionsToDelete]
   );
 
-  const exportTransactionsCsv = (rows: any[], fileLabel: string) => {
-    if (rows.length === 0) {
-      toast.error("لا توجد عمليات للتصدير");
-      return;
-    }
-    try {
-      const header = ["التاريخ", "النوع", "المبلغ", "الفئة / المصدر", "الحساب", "طريقة الدفع", "ملاحظة"];
-      const csvRows = rows.map((t) => {
-        const isExpense = t.type === "expense";
-        const catOrSource = isExpense
-          ? categories.find((c) => c.id === t.categoryId)?.name || t.categoryId
-          : t.source || "دخل";
-        const accName = accounts.find((a) => a.id === t.accountId)?.name || "";
-        const payLabel = isExpense ? getPaymentLabel(t.paymentMethod) : "إيداع";
-        return [
-          t.date,
-          isExpense ? "مصروف" : "دخل",
-          Number(t.amount || 0).toFixed(3),
-          catOrSource,
-          accName,
-          payLabel,
-          t.note || "",
-        ]
-          .map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`)
-          .join(",");
-      });
-      const csv = "\uFEFF" + [header.join(","), ...csvRows].join("\n");
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      const dateStamp = new Date().toISOString().split("T")[0];
-      a.download = `masarifi-${fileLabel}-${dateStamp}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      hapticFeedback("success");
-      toast.success(`تم تصدير ${rows.length} عملية إلى CSV`);
-    } catch {
-      toast.error("تعذر تصدير الملف");
-    }
-  };
+  const exportTransactionsCsv = useCallback(
+    (rows: any[], fileLabel: string) => {
+      if (rows.length === 0) {
+        toast.error("لا توجد عمليات للتصدير");
+        return;
+      }
+      try {
+        const header = ["التاريخ", "النوع", "المبلغ", "الفئة / المصدر", "الحساب", "طريقة الدفع", "ملاحظة"];
+        const csvRows = rows.map((t) => {
+          const isExpense = t.type === "expense";
+          const catOrSource = isExpense
+            ? categoryMap.get(t.categoryId)?.name || t.categoryId
+            : t.source || "دخل";
+          const accName = accountMap.get(t.accountId)?.name || "";
+          const payLabel = isExpense ? getPaymentLabel(t.paymentMethod) : "إيداع";
+          return [
+            t.date,
+            isExpense ? "مصروف" : "دخل",
+            Number(t.amount || 0).toFixed(3),
+            catOrSource,
+            accName,
+            payLabel,
+            t.note || "",
+          ]
+            .map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`)
+            .join(",");
+        });
+        const csv = "\uFEFF" + [header.join(","), ...csvRows].join("\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        const dateStamp = new Date().toISOString().split("T")[0];
+        a.download = `masarifi-${fileLabel}-${dateStamp}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        hapticFeedback("success");
+        toast.success(`تم تصدير ${rows.length} عملية إلى CSV`);
+      } catch {
+        toast.error("تعذر تصدير الملف");
+      }
+    },
+    [categoryMap, accountMap]
+  );
 
-  const handleBulkChangeCategory = async (categoryId: string) => {
-    const expIds = selectedExpenses.map((t) => t.id);
-    if (expIds.length === 0) return;
-    await bulkUpdateExpenses(expIds, { categoryId, subcategoryId: undefined });
-    const catName = categories.find((c) => c.id === categoryId)?.name || "الفئة الجديدة";
-    toast.success(`تم نقل ${expIds.length} مصروف إلى "${catName}"`);
-    setSelectedKeys(new Set());
-    setIsSelectionMode(false);
-  };
+  const handleBulkChangeCategory = useCallback(
+    async (categoryId: string) => {
+      const expIds = selectedExpenses.map((t) => t.id);
+      if (expIds.length === 0) return;
+      await bulkUpdateExpenses(expIds, { categoryId, subcategoryId: undefined });
+      const catName = categoryMap.get(categoryId)?.name || "الفئة الجديدة";
+      toast.success(`تم نقل ${expIds.length} مصروف إلى "${catName}"`);
+      setSelectedKeys(new Set());
+      setIsSelectionMode(false);
+    },
+    [selectedExpenses, bulkUpdateExpenses, categoryMap]
+  );
 
-  const handleBulkChangeAccount = async (accountId: string) => {
-    const expIds = selectedTransactionsToDelete
-      .filter((t) => t.type === "expense")
-      .map((t) => t.id);
-    const incIds = selectedTransactionsToDelete
-      .filter((t) => t.type === "income")
-      .map((t) => t.id);
-    if (expIds.length > 0) await bulkUpdateExpenses(expIds, { accountId });
-    if (incIds.length > 0) await bulkUpdateIncome(incIds, { accountId });
-    const accName = accounts.find((a) => a.id === accountId)?.name || "الحساب الجديد";
-    toast.success(`تم نقل ${expIds.length + incIds.length} عملية إلى "${accName}"`);
-    setSelectedKeys(new Set());
-    setIsSelectionMode(false);
-  };
+  const handleBulkChangeAccount = useCallback(
+    async (accountId: string) => {
+      const expIds = selectedTransactionsToDelete
+        .filter((t) => t.type === "expense")
+        .map((t) => t.id);
+      const incIds = selectedTransactionsToDelete
+        .filter((t) => t.type === "income")
+        .map((t) => t.id);
+      if (expIds.length > 0) await bulkUpdateExpenses(expIds, { accountId });
+      if (incIds.length > 0) await bulkUpdateIncome(incIds, { accountId });
+      const accName = accountMap.get(accountId)?.name || "الحساب الجديد";
+      toast.success(`تم نقل ${expIds.length + incIds.length} عملية إلى "${accName}"`);
+      setSelectedKeys(new Set());
+      setIsSelectionMode(false);
+    },
+    [selectedTransactionsToDelete, bulkUpdateExpenses, bulkUpdateIncome, accountMap]
+  );
 
-  const handleBulkDelete = async () => {
+  const handleBulkDelete = useCallback(async () => {
     if (selectedTransactionsToDelete.length === 0) return;
     try {
       const expIds = selectedTransactionsToDelete
@@ -769,26 +772,38 @@ const Transactions = () => {
       setShowBulkDeleteConfirm(false);
       setIsSelectionMode(false);
       hapticFeedback("success");
-    } catch (error) {
+    } catch {
       toast.error("فشل حذف العمليات المحددة");
     }
-  };
+  }, [selectedTransactionsToDelete, bulkDeleteTransactions]);
 
-  const handleDelete = async (id: string, type: "expense" | "income") => {
-    try {
-      if (type === "expense") {
-        await deleteExpense(id);
-      } else {
-        await deleteIncome(id);
+  const handleDeleteConfirmRequest = useCallback((id: string, type: "expense" | "income") => {
+    setShowDeleteConfirm({ id, type });
+  }, []);
+
+  const handleResetFiltersAction = useCallback(() => {
+    hapticFeedback("heavy");
+    clearAllFilters();
+  }, [clearAllFilters]);
+
+  const handleDelete = useCallback(
+    async (id: string, type: "expense" | "income") => {
+      try {
+        if (type === "expense") {
+          await deleteExpense(id);
+        } else {
+          await deleteIncome(id);
+        }
+        setShowDeleteConfirm(null);
+        hapticFeedback("success");
+      } catch {
+        toast.error("فشل حذف العملية");
       }
-      setShowDeleteConfirm(null);
-      hapticFeedback("success");
-    } catch (error) {
-      toast.error("فشل حذف العملية");
-    }
-  };
+    },
+    [deleteExpense, deleteIncome]
+  );
 
-  const handleEditClick = (transaction: any) => {
+  const handleEditClick = useCallback((transaction: any) => {
     setEditingTransaction(transaction);
     setEditAmount(transaction.amount.toString());
     setEditDate(transaction.date);
@@ -802,101 +817,121 @@ const Transactions = () => {
     } else {
       setEditSource(transaction.source);
     }
-  };
+  }, []);
 
-  const handleEditAmountClick = (transaction: any) => {
+  const handleEditAmountClick = useCallback((transaction: any) => {
     setQuickEditingTransaction(transaction);
-  };
+  }, []);
 
-  const handleQuickSaveAmount = async (transaction: any, newAmount: number) => {
-    try {
-      if (transaction.type === "expense") {
-        await updateExpense(transaction.id, { amount: newAmount });
-      } else {
-        await updateIncome(transaction.id, { amount: newAmount });
+  const handleQuickSaveAmount = useCallback(
+    async (transaction: any, newAmount: number) => {
+      try {
+        if (transaction.type === "expense") {
+          await updateExpense(transaction.id, { amount: newAmount });
+        } else {
+          await updateIncome(transaction.id, { amount: newAmount });
+        }
+        toast.success("تم تحديث مبلغ العملية بنجاح");
+        hapticFeedback("success");
+      } catch (error) {
+        toast.error("فشل تحديث مبلغ العملية");
+        throw error;
       }
-      toast.success("تم تحديث مبلغ العملية بنجاح");
-      hapticFeedback("success");
-    } catch (error) {
-      toast.error("فشل تحديث مبلغ العملية");
-      throw error;
-    }
-  };
+    },
+    [updateExpense, updateIncome]
+  );
 
-  const handleUpdate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingTransaction) return;
+  const handleUpdate = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!editingTransaction) return;
 
-    try {
-      const updates = {
-        amount: parseFloat(editAmount),
-        date: editDate,
-        accountId: editAccountId || undefined,
-      };
+      try {
+        const updates = {
+          amount: parseFloat(editAmount),
+          date: editDate,
+          accountId: editAccountId || undefined,
+        };
 
-      if (editingTransaction.type === "expense") {
-        await updateExpense(editingTransaction.id, {
-          ...updates,
-          categoryId: editCategoryId,
-          subcategoryId: editSubcategoryId || undefined,
-          paymentMethod: editPaymentMethod,
-          note: editNote,
-        });
-      } else {
-        await updateIncome(editingTransaction.id, {
-          ...updates,
-          source: editSource,
-        });
+        if (editingTransaction.type === "expense") {
+          await updateExpense(editingTransaction.id, {
+            ...updates,
+            categoryId: editCategoryId,
+            subcategoryId: editSubcategoryId || undefined,
+            paymentMethod: editPaymentMethod,
+            note: editNote,
+          });
+        } else {
+          await updateIncome(editingTransaction.id, {
+            ...updates,
+            source: editSource,
+          });
+        }
+
+        toast.success("تم تحديث العملية بنجاح");
+        setEditingTransaction(null);
+        hapticFeedback("success");
+      } catch {
+        toast.error("فشل تحديث العملية");
       }
+    },
+    [
+      editingTransaction,
+      editAmount,
+      editDate,
+      editAccountId,
+      editCategoryId,
+      editSubcategoryId,
+      editPaymentMethod,
+      editNote,
+      editSource,
+      updateExpense,
+      updateIncome,
+    ]
+  );
 
-      toast.success("تم تحديث العملية بنجاح");
-      setEditingTransaction(null);
-      hapticFeedback("success");
-    } catch (error) {
-      toast.error("فشل تحديث العملية");
-    }
-  };
-
-  const handleDuplicate = async (transaction: any) => {
-    try {
-      const { id, createdAt, ...rest } = transaction;
-      if (transaction.type === "expense") {
-        await addExpense({
-          ...rest,
-          date: new Date().toISOString().split("T")[0],
-        });
-      } else {
-        await addIncome({
-          ...rest,
-          date: new Date().toISOString().split("T")[0],
-        });
+  const handleDuplicate = useCallback(
+    async (transaction: any) => {
+      try {
+        const { id, createdAt, ...rest } = transaction;
+        if (transaction.type === "expense") {
+          await addExpense({
+            ...rest,
+            date: new Date().toISOString().split("T")[0],
+          });
+        } else {
+          await addIncome({
+            ...rest,
+            date: new Date().toISOString().split("T")[0],
+          });
+        }
+        toast.success("تم تكرار العملية بنجاح");
+        hapticFeedback("success");
+      } catch {
+        toast.error("فشل تكرار العملية");
       }
-      toast.success("تم تكرار العملية بنجاح");
-      hapticFeedback("success");
-    } catch (error) {
-      toast.error("فشل تكرار العملية");
-    }
-  };
+    },
+    [addExpense, addIncome]
+  );
 
-  const handleSwitchTab = (tab: "all" | "income") => {
-    hapticFeedback("light");
-    setIsSelectionMode(false);
-    setSelectedKeys(new Set());
-    setSearchParams({ tab }, { replace: true });
-  };
+  const handleSwitchTab = useCallback(
+    (tab: "all" | "income") => {
+      hapticFeedback("light");
+      setIsSelectionMode(false);
+      setSelectedKeys(new Set());
+      setSearchParams({ tab }, { replace: true });
+    },
+    [setSearchParams]
+  );
 
   return (
     <div className="space-y-6 pb-24 relative font-tajawal w-full">
-      <motion.div className="space-y-3 md:space-y-6">
+      <div className="space-y-3 md:space-y-6">
         <PageHeader
           title="العمليات والدخل"
           subtitle="تتبع وإدارة جميع مصاريفك ومصادر دخلك في مكان واحد موحد"
           action={
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="flex flex-wrap items-center gap-2.5 w-full md:w-auto"
-            >
+            <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
               <button
                 type="button"
                 onClick={() => {
@@ -931,7 +966,7 @@ const Transactions = () => {
                   النسخ الاحتياطي
                 </span>
               </Link>
-            </motion.div>
+            </div>
           }
         />
 
@@ -969,7 +1004,15 @@ const Transactions = () => {
         <SeptemberToAugustBanner />
 
         {activeTab === "income" ? (
-          <IncomePage embedded />
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center py-20">
+                <div className="w-8 h-8 border-4 border-emerald-500/20 border-t-emerald-500 rounded-full animate-spin" />
+              </div>
+            }
+          >
+            <IncomePage embedded />
+          </Suspense>
         ) : (
           <>
 
@@ -1023,13 +1066,23 @@ const Transactions = () => {
           />
         </div>
 
-        {/* Spending Summary Chart */}
-        <TransactionsChart
-          categoryData={categoryData}
-          transactionType={transactionType}
-          currency={currency}
-          width={width}
-        />
+        {/* Lazy Spending Summary Chart */}
+        {categoryData.length > 0 && (
+          <Suspense
+            fallback={
+              <div className="card p-6 md:p-8 h-64 md:h-96 flex items-center justify-center">
+                <div className="w-7 h-7 border-4 border-emerald-500/20 border-t-emerald-500 rounded-full animate-spin" />
+              </div>
+            }
+          >
+            <TransactionsChart
+              categoryData={categoryData}
+              transactionType={transactionType}
+              currency={currency}
+              width={width}
+            />
+          </Suspense>
+        )}
 
         {/* Transactions List */}
         <TransactionsList
@@ -1037,19 +1090,18 @@ const Transactions = () => {
           visibleTransactions={visibleTransactions}
           categories={categories}
           accounts={accounts}
+          categoryMap={categoryMap}
+          accountMap={accountMap}
           currency={currency}
           hasMore={hasMore}
           loadMore={loadMore}
           onEdit={handleEditClick}
           onEditAmount={handleEditAmountClick}
-          onDeleteConfirm={(id, type) => setShowDeleteConfirm({ id, type })}
+          onDeleteConfirm={handleDeleteConfirmRequest}
           onDuplicate={handleDuplicate}
           getPaymentIcon={getPaymentIcon}
           getPaymentLabel={getPaymentLabel}
-          onResetFilters={() => {
-            hapticFeedback("heavy");
-            clearAllFilters();
-          }}
+          onResetFilters={handleResetFiltersAction}
           isSelectionMode={isSelectionMode}
           onToggleSelectionMode={handleToggleSelectionMode}
           selectedKeys={selectedKeys}
@@ -1057,172 +1109,199 @@ const Transactions = () => {
           onSelectAllVisible={handleSelectAllVisible}
         />
 
-        {/* Quick Edit Amount Modal */}
-        <QuickEditAmountModal
-          transaction={quickEditingTransaction}
-          isOpen={!!quickEditingTransaction}
-          onClose={() => setQuickEditingTransaction(null)}
-          onSaveAmount={handleQuickSaveAmount}
-          onOpenFullEdit={(t) => {
-            setQuickEditingTransaction(null);
-            handleEditClick(t);
-          }}
-          categories={categories}
-          accounts={accounts}
-          currency={currency}
-        />
+        {/* Lazy Quick Edit Amount Modal */}
+        {quickEditingTransaction && (
+          <Suspense fallback={null}>
+            <QuickEditAmountModal
+              transaction={quickEditingTransaction}
+              isOpen={true}
+              onClose={() => setQuickEditingTransaction(null)}
+              onSaveAmount={handleQuickSaveAmount}
+              onOpenFullEdit={(t) => {
+                setQuickEditingTransaction(null);
+                handleEditClick(t);
+              }}
+              categories={categories}
+              accounts={accounts}
+              currency={currency}
+            />
+          </Suspense>
+        )}
 
-        {/* Edit Modal */}
-        <EditTransactionModal
-          editingTransaction={editingTransaction}
-          onClose={() => setEditingTransaction(null)}
-          currency={currency}
-          editAmount={editAmount}
-          setEditAmount={setEditAmount}
-          editCategoryId={editCategoryId}
-          setEditCategoryId={setEditCategoryId}
-          editAccountId={editAccountId}
-          setEditAccountId={setEditAccountId}
-          editSubcategoryId={editSubcategoryId}
-          setEditSubcategoryId={setEditSubcategoryId}
-          editSource={editSource}
-          setEditSource={setEditSource}
-          editDate={editDate}
-          setEditDate={setEditDate}
-          editPaymentMethod={editPaymentMethod}
-          setEditPaymentMethod={setEditPaymentMethod}
-          editNote={editNote}
-          setEditNote={setEditNote}
-          categories={categories}
-          accounts={accounts}
-          handleUpdate={handleUpdate}
-          getPaymentIcon={getPaymentIcon}
-          getPaymentLabel={getPaymentLabel}
-          onSplitExpense={
-            editingTransaction?.type === "expense" && !editingTransaction?.isTransfer
-              ? () => {
-                  const found = expenses.find((ex) => ex.id === editingTransaction.id) || null;
-                  setEditingTransaction(null);
-                  if (found) setSplittingExpense(found);
-                }
-              : undefined
-          }
-          onDuplicate={
-            editingTransaction && !editingTransaction?.isTransfer
-              ? async () => {
-                  const todayStr = new Date().toISOString().split("T")[0];
-                  if (editingTransaction.type === "expense") {
-                    const orig = expenses.find((ex) => ex.id === editingTransaction.id);
-                    if (!orig) return;
-                    await addExpense({
-                      amount: orig.amount,
-                      categoryId: orig.categoryId,
-                      subcategoryId: orig.subcategoryId,
-                      accountId: orig.accountId,
-                      date: todayStr,
-                      note: orig.note,
-                      paymentMethod: orig.paymentMethod,
-                    });
-                  } else {
-                    const orig = income.find((i) => i.id === editingTransaction.id);
-                    if (!orig) return;
-                    await addIncome({
-                      source: orig.source,
-                      amount: orig.amount,
-                      accountId: orig.accountId,
-                      date: todayStr,
-                      note: orig.note,
-                    });
-                  }
-                  setEditingTransaction(null);
-                }
-              : undefined
-          }
-          onConvertToRecurring={
-            editingTransaction?.type === "expense" && !editingTransaction?.isTransfer
-              ? async (interval) => {
-                  const orig = expenses.find((ex) => ex.id === editingTransaction.id);
-                  if (!orig) return;
-                  const next = new Date();
-                  if (interval === "daily") next.setDate(next.getDate() + 1);
-                  else if (interval === "weekly") next.setDate(next.getDate() + 7);
-                  else if (interval === "monthly") next.setMonth(next.getMonth() + 1);
-                  else next.setFullYear(next.getFullYear() + 1);
-                  const nextDateStr = next.toISOString().split("T")[0];
-                  await addRecurringExpense({
-                    amount: orig.amount,
-                    categoryId: orig.categoryId,
-                    subcategoryId: orig.subcategoryId,
-                    accountId: orig.accountId,
-                    note: orig.note || categories.find((c) => c.id === orig.categoryId)?.name || "التزام متكرر",
-                    paymentMethod: orig.paymentMethod,
-                    interval,
-                    startDate: orig.date.slice(0, 10),
-                    nextDate: nextDateStr,
-                  });
-                  toast.success("تم تحويل العملية إلى التزام متكرر بنجاح");
-                  setEditingTransaction(null);
-                }
-              : undefined
-          }
-        />
+        {/* Lazy Edit Modal */}
+        {editingTransaction && (
+          <Suspense fallback={null}>
+            <EditTransactionModal
+              editingTransaction={editingTransaction}
+              onClose={() => setEditingTransaction(null)}
+              currency={currency}
+              editAmount={editAmount}
+              setEditAmount={setEditAmount}
+              editCategoryId={editCategoryId}
+              setEditCategoryId={setEditCategoryId}
+              editAccountId={editAccountId}
+              setEditAccountId={setEditAccountId}
+              editSubcategoryId={editSubcategoryId}
+              setEditSubcategoryId={setEditSubcategoryId}
+              editSource={editSource}
+              setEditSource={setEditSource}
+              editDate={editDate}
+              setEditDate={setEditDate}
+              editPaymentMethod={editPaymentMethod}
+              setEditPaymentMethod={setEditPaymentMethod}
+              editNote={editNote}
+              setEditNote={setEditNote}
+              categories={categories}
+              accounts={accounts}
+              handleUpdate={handleUpdate}
+              getPaymentIcon={getPaymentIcon}
+              getPaymentLabel={getPaymentLabel}
+              onSplitExpense={
+                editingTransaction?.type === "expense" && !editingTransaction?.isTransfer
+                  ? () => {
+                      const found = expenses.find((ex) => ex.id === editingTransaction.id) || null;
+                      setEditingTransaction(null);
+                      if (found) setSplittingExpense(found);
+                    }
+                  : undefined
+              }
+              onDuplicate={
+                editingTransaction && !editingTransaction?.isTransfer
+                  ? async () => {
+                      const todayStr = new Date().toISOString().split("T")[0];
+                      if (editingTransaction.type === "expense") {
+                        const orig = expenses.find((ex) => ex.id === editingTransaction.id);
+                        if (!orig) return;
+                        await addExpense({
+                          amount: orig.amount,
+                          categoryId: orig.categoryId,
+                          subcategoryId: orig.subcategoryId,
+                          accountId: orig.accountId,
+                          date: todayStr,
+                          note: orig.note,
+                          paymentMethod: orig.paymentMethod,
+                        });
+                      } else {
+                        const orig = income.find((i) => i.id === editingTransaction.id);
+                        if (!orig) return;
+                        await addIncome({
+                          source: orig.source,
+                          amount: orig.amount,
+                          accountId: orig.accountId,
+                          date: todayStr,
+                          note: orig.note,
+                        });
+                      }
+                      setEditingTransaction(null);
+                    }
+                  : undefined
+              }
+              onConvertToRecurring={
+                editingTransaction?.type === "expense" && !editingTransaction?.isTransfer
+                  ? async (interval) => {
+                      const orig = expenses.find((ex) => ex.id === editingTransaction.id);
+                      if (!orig) return;
+                      const next = new Date();
+                      if (interval === "daily") next.setDate(next.getDate() + 1);
+                      else if (interval === "weekly") next.setDate(next.getDate() + 7);
+                      else if (interval === "monthly") next.setMonth(next.getMonth() + 1);
+                      else next.setFullYear(next.getFullYear() + 1);
+                      const nextDateStr = next.toISOString().split("T")[0];
+                      await addRecurringExpense({
+                        amount: orig.amount,
+                        categoryId: orig.categoryId,
+                        subcategoryId: orig.subcategoryId,
+                        accountId: orig.accountId,
+                        note: orig.note || categoryMap.get(orig.categoryId)?.name || "التزام متكرر",
+                        paymentMethod: orig.paymentMethod,
+                        interval,
+                        startDate: orig.date.slice(0, 10),
+                        nextDate: nextDateStr,
+                      });
+                      toast.success("تم تحويل العملية إلى التزام متكرر بنجاح");
+                      setEditingTransaction(null);
+                    }
+                  : undefined
+              }
+            />
+          </Suspense>
+        )}
 
-        <SplitExpenseModal
-          expense={splittingExpense}
-          isOpen={!!splittingExpense}
-          onClose={() => setSplittingExpense(null)}
-          categories={categories}
-          currency={currency}
-          onConfirmSplit={(expenseId, parts) => {
-            splitExpense(expenseId, parts);
-          }}
-        />
+        {/* Lazy Split Modal */}
+        {splittingExpense && (
+          <Suspense fallback={null}>
+            <SplitExpenseModal
+              expense={splittingExpense}
+              isOpen={true}
+              onClose={() => setSplittingExpense(null)}
+              categories={categories}
+              currency={currency}
+              onConfirmSplit={(expenseId, parts) => {
+                splitExpense(expenseId, parts);
+              }}
+            />
+          </Suspense>
+        )}
 
-        {/* Delete Confirmation Modal */}
-        <DeleteConfirmModal
-          showDeleteConfirm={showDeleteConfirm}
-          transactionToDelete={transactionToDelete}
-          showBulkDeleteConfirm={showBulkDeleteConfirm}
-          bulkTransactionsToDelete={selectedTransactionsToDelete}
-          categories={categories}
-          currency={currency}
-          onClose={() => {
-            setShowDeleteConfirm(null);
-            setShowBulkDeleteConfirm(false);
-          }}
-          onDelete={handleDelete}
-          onBulkDelete={handleBulkDelete}
-        />
+        {/* Lazy Delete Confirmation Modal */}
+        {(showDeleteConfirm || showBulkDeleteConfirm) && (
+          <Suspense fallback={null}>
+            <DeleteConfirmModal
+              showDeleteConfirm={showDeleteConfirm}
+              transactionToDelete={transactionToDelete}
+              showBulkDeleteConfirm={showBulkDeleteConfirm}
+              bulkTransactionsToDelete={selectedTransactionsToDelete}
+              categories={categories}
+              currency={currency}
+              onClose={() => {
+                setShowDeleteConfirm(null);
+                setShowBulkDeleteConfirm(false);
+              }}
+              onDelete={handleDelete}
+              onBulkDelete={handleBulkDelete}
+            />
+          </Suspense>
+        )}
 
           </>
         )}
 
-        <ExportReportModal
-          isOpen={showExportModal}
-          onClose={() => setShowExportModal(false)}
-          initialPeriodType={startDate || endDate ? "custom" : "month"}
-          initialCustomStart={startDate || undefined}
-          initialCustomEnd={endDate || undefined}
-          defaultTitle="تقرير سجل العمليات والمصاريف"
-        />
-      </motion.div>
+        {/* Lazy Export Modal */}
+        {showExportModal && (
+          <Suspense fallback={null}>
+            <ExportReportModal
+              isOpen={true}
+              onClose={() => setShowExportModal(false)}
+              initialPeriodType={startDate || endDate ? "custom" : "month"}
+              initialCustomStart={startDate || undefined}
+              initialCustomEnd={endDate || undefined}
+              defaultTitle="تقرير سجل العمليات والمصاريف"
+            />
+          </Suspense>
+        )}
+      </div>
 
-      <BulkActionsBar
-        isVisible={activeTab === "all" && isSelectionMode && selectedKeys.size > 0}
-        selectedCount={selectedKeys.size}
-        selectedExpensesCount={selectedExpenses.length}
-        selectedTotalAmount={selectedTotalAmount}
-        currency={currency}
-        categories={categories}
-        accounts={accounts}
-        onClearSelection={() => setSelectedKeys(new Set())}
-        onChangeCategory={handleBulkChangeCategory}
-        onChangeAccount={handleBulkChangeAccount}
-        onExportSelected={() =>
-          exportTransactionsCsv(selectedTransactionsToDelete, "selected")
-        }
-        onDeleteSelected={() => setShowBulkDeleteConfirm(true)}
-      />
+      {/* Lazy Bulk Actions Bar */}
+      {activeTab === "all" && isSelectionMode && selectedKeys.size > 0 && (
+        <Suspense fallback={null}>
+          <BulkActionsBar
+            isVisible={true}
+            selectedCount={selectedKeys.size}
+            selectedExpensesCount={selectedExpenses.length}
+            selectedTotalAmount={selectedTotalAmount}
+            currency={currency}
+            categories={categories}
+            accounts={accounts}
+            onClearSelection={() => setSelectedKeys(new Set())}
+            onChangeCategory={handleBulkChangeCategory}
+            onChangeAccount={handleBulkChangeAccount}
+            onExportSelected={() =>
+              exportTransactionsCsv(selectedTransactionsToDelete, "selected")
+            }
+            onDeleteSelected={() => setShowBulkDeleteConfirm(true)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

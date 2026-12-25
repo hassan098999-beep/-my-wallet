@@ -19,7 +19,7 @@ interface TransactionsSummaryProps {
   } | null;
 }
 
-export const TransactionsSummary: React.FC<TransactionsSummaryProps> = ({
+const TransactionsSummaryComponent: React.FC<TransactionsSummaryProps> = ({
   totalIncome,
   totalExpenses,
   currency,
@@ -187,3 +187,5 @@ export const TransactionsSummary: React.FC<TransactionsSummaryProps> = ({
     </div>
   );
 };
+
+export const TransactionsSummary = React.memo(TransactionsSummaryComponent);

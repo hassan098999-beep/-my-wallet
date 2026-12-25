@@ -4,7 +4,7 @@ import { format, differenceInDays } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { Eye, EyeOff, Plus, TrendingUp } from 'lucide-react';
 
-import { useAppContext } from '../store/AppContext';
+import { useAppContext, QuickModalTemplate } from '../store/AppContext';
 import { Expense } from '../types';
 import {
   hapticFeedback,
@@ -35,6 +35,7 @@ import {
 import { DashboardIndicatorsStrip } from '../components/dashboard/DashboardIndicatorsStrip';
 import { RemainingAfterCommitmentsCard } from '../components/dashboard/RemainingAfterCommitmentsCard';
 import { TodaySafeSpendStrip } from '../components/dashboard/TodaySafeSpendStrip';
+import { DashboardQuickActions } from '../components/dashboard/DashboardQuickActions';
 import { DashboardCategoryChart } from '../components/dashboard/DashboardCategoryChart';
 import {
   DashboardActivityGrid,
@@ -62,6 +63,9 @@ const Dashboard: React.FC = () => {
     dailyBudget,
     rollingBudgetEnabled,
     setEditingExpense,
+    setInitialGoalId,
+    setInitialModalType,
+    setInitialModalTemplate,
     hideBalances,
     toggleHideBalances: contextToggleHideBalances,
   } = useAppContext();
@@ -87,11 +91,43 @@ const Dashboard: React.FC = () => {
   const handleOpenAddExpense = () => {
     hapticFeedback('light');
     setEditingExpense(null);
+    setInitialGoalId(null);
+    setInitialModalTemplate(null);
+    setInitialModalType('expense');
+    setIsAddModalOpen(true);
+  };
+
+  const handleOpenAddIncome = () => {
+    hapticFeedback('light');
+    setEditingExpense(null);
+    setInitialGoalId(null);
+    setInitialModalTemplate(null);
+    setInitialModalType('income');
+    setIsAddModalOpen(true);
+  };
+
+  const handleOpenTransfer = () => {
+    hapticFeedback('light');
+    setEditingExpense(null);
+    setInitialGoalId(null);
+    setInitialModalTemplate(null);
+    setInitialModalType('transfer');
+    setIsAddModalOpen(true);
+  };
+
+  const handleApplyQuickTemplate = (tpl: QuickModalTemplate) => {
+    hapticFeedback('light');
+    setEditingExpense(null);
+    setInitialGoalId(null);
+    setInitialModalType('expense');
+    setInitialModalTemplate(tpl);
     setIsAddModalOpen(true);
   };
 
   const handleEditExpense = (expense: Expense) => {
     hapticFeedback('light');
+    setInitialModalTemplate(null);
+    setInitialModalType(null);
     setEditingExpense(expense);
     setIsAddModalOpen(true);
   };
@@ -399,6 +435,16 @@ const Dashboard: React.FC = () => {
           currency={currency}
           hideBalances={hideBalances}
           onQuickAddExpense={handleOpenAddExpense}
+        />
+
+        <DashboardQuickActions
+          categories={categories}
+          currency={currency}
+          hideBalances={hideBalances}
+          onAddExpense={handleOpenAddExpense}
+          onAddIncome={handleOpenAddIncome}
+          onTransfer={handleOpenTransfer}
+          onApplyTemplate={handleApplyQuickTemplate}
         />
 
         <DashboardOverviewHero

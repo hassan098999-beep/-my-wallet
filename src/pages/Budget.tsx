@@ -21,6 +21,7 @@ import {
 import { useAppContext } from '../store/AppContext';
 import BudgetAlertBanner from '../components/BudgetAlertBanner';
 import BudgetRebalanceModal from '../components/budget/BudgetRebalanceModal';
+import BudgetCategoryCharts from '../components/budget/BudgetCategoryCharts';
 import toast from 'react-hot-toast';
 import { showUndoToast } from '../utils/undoToast';
 import { formatCurrency, hapticFeedback, getBudgetMonth, getBudgetRange, safeParseISO, cn } from '../utils';
@@ -43,7 +44,7 @@ import {
 
 export const Budget: React.FC = () => {
   const location = useLocation();
-  const { budgets, setBudget, expenses, categories, currency, firstDayOfMonth, rollingBudgetEnabled } = useAppContext();
+  const { budgets, setBudget, expenses, categories, currency, firstDayOfMonth, rollingBudgetEnabled, hideBalances } = useAppContext();
 
   const initialMonth = useMemo(() => {
     const param = new URLSearchParams(location.search).get('month');
@@ -514,6 +515,19 @@ export const Budget: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Interactive Recharts Category Spending Share & Cap Usage Analysis */}
+      <BudgetCategoryCharts
+        categories={categories}
+        categorySpentMap={categorySpentMap}
+        categoryBudgets={categoryBudgets}
+        totalSpent={totalSpent}
+        currency={currency}
+        thresholdPercent={threshold}
+        hideBalances={hideBalances}
+        monthLabel={displayMonthName}
+        onSelectCategory={focusCategory}
+      />
 
       {/* Automatic Category Budget Alerts Settings Card */}
       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">

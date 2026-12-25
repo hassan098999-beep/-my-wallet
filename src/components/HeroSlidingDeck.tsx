@@ -54,16 +54,22 @@ const HeroSlidingDeck: React.FC<HeroSlidingDeckProps> = ({
 }) => {
   return (
     <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 border border-slate-800/80 p-6 sm:p-8 rounded-[2.5rem] relative overflow-hidden shadow-2xl min-h-[470px] flex flex-col justify-between text-right" dir="rtl">
-      {/* Ambient FinTech Neon Glows */}
-      <div className="absolute top-0 right-0 -mr-24 -mt-24 w-96 h-96 bg-emerald-500/10 rounded-full blur-[130px] pointer-events-none" />
-      <div className="absolute bottom-0 left-0 -ml-24 -mb-24 w-96 h-96 bg-indigo-500/15 rounded-full blur-[110px] pointer-events-none" />
+      {/* Ambient FinTech Glows (lightweight radial gradients) */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 92% 8%, rgba(16, 185, 129, 0.14), transparent 40%), radial-gradient(circle at 8% 92%, rgba(99, 102, 241, 0.16), transparent 42%)',
+        }}
+      />
       
       {/* Fine Cybernetic Grid Pattern Overlay to add precision look */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.01)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.01)_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none" />
 
       <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        {/* Sliding Glassy Tab Menu Bar */}
-        <div className="flex bg-slate-950/40 backdrop-blur-xl p-1 rounded-2xl border border-white/10 max-w-sm w-full sm:w-auto">
+        {/* Sliding Tab Menu Bar */}
+        <div className="flex bg-slate-950/75 p-1 rounded-2xl border border-white/10 max-w-sm w-full sm:w-auto">
           {[
             { id: 'wallet', label: 'المحفظة الذكية', icon: Wallet },
             { id: 'anatomy', label: 'توزيع الميزانية', icon: Gem },

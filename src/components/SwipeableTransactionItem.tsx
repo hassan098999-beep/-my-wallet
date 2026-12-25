@@ -1,11 +1,33 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { motion, useMotionValue, useTransform } from 'motion/react';
-import { parseISO, format } from 'date-fns';
+import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { Edit2, Repeat, Trash2, ArrowRightLeft } from 'lucide-react';
 import { DynamicIcon } from './DynamicIcon';
-import { formatCurrency, cn, hapticFeedback } from '../utils';
+import { formatCurrency, hapticFeedback, safeParseISO } from '../utils';
 import { Expense, Category } from '../types';
+
+const shortDateCache = new Map<string, string>();
+
+function formatCachedShortDate(dateString?: string): string {
+  if (!dateString) return 'تاريخ غير محدد';
+  const cached = shortDateCache.get(dateString);
+  if (cached) return cached;
+  try {
+    const parsed = safeParseISO(dateString);
+    const label = !Number.isNaN(parsed.getTime())
+      ? format(parsed, 'dd MMM', { locale: ar })
+      : dateString;
+    if (shortDateCache.size >= 400) {
+      const oldest = shortDateCache.keys().next().value;
+      if (oldest) shortDateCache.delete(oldest);
+    }
+    shortDateCache.set(dateString, label);
+    return label;
+  } catch {
+    return dateString;
+  }
+}
 
 interface SwipeableTransactionItemProps {
   expense: Expense;
@@ -27,19 +49,7 @@ const SwipeableTransactionItem: React.FC<SwipeableTransactionItemProps> = ({
   onEdit
 }) => {
   const x = useMotionValue(0);
-  
-  const formatExpenseDate = (dateString?: string) => {
-    if (!dateString) return 'تاريخ غير محدد';
-    try {
-      const parsed = parseISO(dateString);
-      if (!isNaN(parsed.getTime())) {
-        return format(parsed, 'dd MMM', { locale: ar });
-      }
-    } catch (err) {
-      console.error('Invalid date format:', dateString, err);
-    }
-    return dateString || 'تاريخ غير محدد';
-  };
+  const formattedDate = useMemo(() => formatCachedShortDate(expense.date), [expense.date]);
   
   // Dynamic action values based on drag gesture
   const opacity = useTransform(x, [-160, -120, 0], [1, 0.8, 0]);
@@ -142,7 +152,7 @@ const SwipeableTransactionItem: React.FC<SwipeableTransactionItemProps> = ({
             {formatCurrency(expense.amount, currency)}
           </span>
           <span className="text-[9px] font-medium text-slate-400 dark:text-slate-500 mt-0.5">
-            {formatExpenseDate(expense.date)}
+            {formattedDate}
           </span>
         </div>
       </motion.div>

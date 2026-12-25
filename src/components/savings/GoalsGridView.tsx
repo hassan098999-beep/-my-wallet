@@ -14,11 +14,12 @@ import {
   Coins, 
   Users, 
   User, 
-  AlertCircle
+  AlertCircle,
+  Clock
 } from 'lucide-react';
 import { Goal, Category } from '../../types';
 import { formatCurrency, hapticFeedback, cn } from '../../utils';
-import { differenceInDays, differenceInMonths, parseISO, format } from 'date-fns';
+import { addMonths, differenceInDays, differenceInMonths, parseISO, format, endOfMonth } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import toast from 'react-hot-toast';
 
@@ -26,6 +27,7 @@ interface GoalsGridViewProps {
   goals: Goal[];
   categories: Category[];
   currency: string;
+  estimatedMonthlySavingsRate?: number;
   onEditGoal: (goal: Goal) => void;
   onDeleteGoal: (goalId: string) => void;
   onContribute: (goalId: string, amount: number) => void;
@@ -37,6 +39,7 @@ export const GoalsGridView: React.FC<GoalsGridViewProps> = ({
   goals,
   categories,
   currency,
+  estimatedMonthlySavingsRate = 0,
   onEditGoal,
   onDeleteGoal,
   onContribute,
@@ -388,7 +391,7 @@ export const GoalsGridView: React.FC<GoalsGridViewProps> = ({
                 </div>
 
                 {/* Deadline & Target Info */}
-                <div className="flex items-center justify-between text-[11px] text-slate-400 mb-3 px-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-400 mb-2 px-1">
                   <div className="flex items-center gap-1">
                     <Calendar size={12} className={isUrgent ? "text-amber-500" : "text-slate-400"} />
                     <span className={cn("font-medium", isUrgent && "text-amber-600 dark:text-amber-400 font-bold")}>
@@ -401,6 +404,89 @@ export const GoalsGridView: React.FC<GoalsGridViewProps> = ({
                     </span>
                   )}
                 </div>
+
+                {/* Estimated Arrival Date Forecast */}
+                {!isCompleted && remaining > 0 && (() => {
+                  const hasCustomTarget = Boolean(goal.monthlySavingsTarget && goal.monthlySavingsTarget > 0);
+                  const effectiveMonthlyRate = hasCustomTarget
+                    ? (goal.monthlySavingsTarget as number)
+                    : estimatedMonthlySavingsRate;
+
+                  if (!effectiveMonthlyRate || effectiveMonthlyRate <= 0) {
+                    return (
+                      <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 rounded-xl px-2.5 py-1.5 mb-3">
+                        <Clock size={11} className="shrink-0" />
+                        <span>حدّد قسطاً شهرياً أو سجّل دخلك لحساب تاريخ الوصول المتوقع</span>
+                      </div>
+                    );
+                  }
+
+                  const monthsNeeded = Math.max(1, Math.ceil(remaining / effectiveMonthlyRate));
+                  const arrivalDate = addMonths(new Date(), monthsNeeded);
+                  const arrivalLabel =
+                    monthsNeeded <= 120
+                      ? format(arrivalDate, 'MMMM yyyy', { locale: ar })
+                      : 'أكثر من 10 سنوات';
+
+                  const durationLabel =
+                    monthsNeeded === 1
+                      ? 'شهر واحد'
+                      : monthsNeeded === 2
+                      ? 'شهران'
+                      : monthsNeeded <= 10
+                      ? `${monthsNeeded} أشهر`
+                      : `${monthsNeeded} شهراً`;
+
+                  let paceStatus: 'on_track' | 'behind' | null = null;
+                  if (goal.deadline) {
+                    try {
+                      const deadlineDate = endOfMonth(parseISO(goal.deadline));
+                      if (!Number.isNaN(deadlineDate.getTime())) {
+                        paceStatus = arrivalDate <= deadlineDate ? 'on_track' : 'behind';
+                      }
+                    } catch {
+                      paceStatus = null;
+                    }
+                  }
+
+                  return (
+                    <div
+                      className={cn(
+                        'flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-bold rounded-xl px-2.5 py-1.5 mb-3 border',
+                        paceStatus === 'behind'
+                          ? 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-200/70 dark:border-amber-800/40 text-amber-800 dark:text-amber-300'
+                          : paceStatus === 'on_track'
+                          ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200/70 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-indigo-50/60 dark:bg-indigo-950/25 border-indigo-200/60 dark:border-indigo-800/40 text-indigo-800 dark:text-indigo-300'
+                      )}
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Clock size={11} className="shrink-0 opacity-80" />
+                        <span className="truncate">
+                          الوصول المتوقع: <strong>{arrivalLabel}</strong>
+                          {monthsNeeded <= 120 && (
+                            <span className="opacity-75 font-medium"> ({durationLabel})</span>
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {!hasCustomTarget && (
+                          <span className="text-[9px] opacity-75 font-medium">حسب معدّلك</span>
+                        )}
+                        {paceStatus === 'on_track' && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-black">
+                            على المسار
+                          </span>
+                        )}
+                        {paceStatus === 'behind' && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[9px] font-black">
+                            متأخر عن الموعد
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Card Footer: Fast Deposit Controls */}

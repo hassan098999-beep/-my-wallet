@@ -53,7 +53,7 @@ const GamaeyaForm: React.FC<GamaeyaFormProps> = ({
           exit={{ opacity: 0, height: 0, y: -20 }}
           className="overflow-hidden px-2"
         >
-          <Card className="p-6 md:p-8 mb-8 border border-white/40 dark:border-slate-800/40 shadow-sm bg-white/50 backdrop-blur-xl">
+          <Card className="p-6 md:p-8 mb-8 border border-slate-200/70 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900">
             <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100 dark:border-slate-800/50">
               <div className="flex items-center gap-2">
                 <Coins className="text-primary-500 size-5 animate-spin" style={{ animationDuration: '3s' }} />

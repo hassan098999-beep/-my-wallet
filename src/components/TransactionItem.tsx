@@ -1,16 +1,41 @@
-import React from 'react';
-import { motion, useMotionValue, useTransform, AnimatePresence } from 'motion/react';
-import { format, parseISO } from 'date-fns';
+import React, { useCallback, useMemo } from 'react';
+import { motion, useMotionValue, useTransform } from 'motion/react';
+import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { Trash, Pencil, Copy, ArrowDown, ArrowRightLeft, ChevronRight, Check, Coins } from 'lucide-react';
 import { DynamicIcon } from './DynamicIcon';
-import { formatCurrency, cn, hapticFeedback } from '../utils';
+import { formatCurrency, cn, hapticFeedback, safeParseISO } from '../utils';
 import { PaymentMethod, Category, Account } from '../types';
+
+const formattedDateCache = new Map<string, string>();
+const MAX_DATE_CACHE_SIZE = 500;
+
+function formatCachedArabicDate(dateStr?: string): string {
+  if (!dateStr) return 'تاريخ غير محدد';
+  const cached = formattedDateCache.get(dateStr);
+  if (cached) return cached;
+  try {
+    const parsed = safeParseISO(dateStr);
+    const label = !Number.isNaN(parsed.getTime())
+      ? format(parsed, 'dd MMM yyyy', { locale: ar })
+      : dateStr;
+    if (formattedDateCache.size >= MAX_DATE_CACHE_SIZE) {
+      const oldestKey = formattedDateCache.keys().next().value;
+      if (oldestKey) formattedDateCache.delete(oldestKey);
+    }
+    formattedDateCache.set(dateStr, label);
+    return label;
+  } catch {
+    return dateStr;
+  }
+}
 
 interface TransactionItemProps {
   transaction: any;
   categories: Category[];
   accounts: Account[];
+  categoryMap?: Map<string, Category>;
+  accountMap?: Map<string, Account>;
   currency: string;
   index: number;
   onEdit: (t: any) => void;
@@ -28,13 +53,13 @@ const TransactionItemComponent: React.FC<TransactionItemProps> = ({
   transaction,
   categories,
   accounts,
+  categoryMap,
+  accountMap,
   currency,
-  index,
   onEdit,
   onEditAmount,
   onDelete,
   onDuplicate,
-  getPaymentIcon,
   getPaymentLabel,
   isSelectionMode,
   isSelected,
@@ -42,7 +67,26 @@ const TransactionItemComponent: React.FC<TransactionItemProps> = ({
 }) => {
   const isExpense = transaction.type === 'expense';
   const isTransfer = transaction.isTransfer;
-  const category = isExpense && !isTransfer ? categories.find(c => c.id === (transaction as any).categoryId) : null;
+  const category = useMemo(() => {
+    if (!isExpense || isTransfer) return null;
+    const catId = (transaction as any).categoryId;
+    if (!catId) return null;
+    return categoryMap ? categoryMap.get(catId) || null : categories.find(c => c.id === catId) || null;
+  }, [isExpense, isTransfer, transaction.categoryId, categoryMap, categories]);
+
+  const accountName = useMemo(() => {
+    if (!transaction.accountId) return null;
+    const found = accountMap
+      ? accountMap.get(transaction.accountId)
+      : accounts.find(a => a.id === transaction.accountId);
+    return found?.name || 'حساب محذوف';
+  }, [transaction.accountId, accountMap, accounts]);
+
+  const formattedDate = useMemo(
+    () => formatCachedArabicDate(transaction.date),
+    [transaction.date]
+  );
+
   const typeColor = isTransfer ? 'text-indigo-500' : (!isExpense ? 'text-emerald-500' : category?.type === 'need' ? 'text-indigo-500' : category?.type === 'want' ? 'text-amber-500' : 'text-rose-500');
   const bgColor = isTransfer ? '#6366f1' : (!isExpense ? '#10b981' : category?.color || '#f43f5e');
 
@@ -58,19 +102,19 @@ const TransactionItemComponent: React.FC<TransactionItemProps> = ({
   const editX = useTransform(x, [0, 200], [-30, 0]);
   const deleteX = useTransform(x, [0, 200], [-10, 0]);
 
-  const handleDuplicate = () => {
+  const handleDuplicate = useCallback(() => {
     hapticFeedback('medium');
     onDuplicate(transaction);
     x.set(0);
-  };
+  }, [onDuplicate, transaction, x]);
 
-  const handleEdit = () => {
+  const handleEdit = useCallback(() => {
     hapticFeedback('medium');
     onEdit(transaction);
     x.set(0);
-  };
+  }, [onEdit, transaction, x]);
 
-  const handleEditAmount = () => {
+  const handleEditAmount = useCallback(() => {
     hapticFeedback('medium');
     if (onEditAmount) {
       onEditAmount(transaction);
@@ -78,62 +122,47 @@ const TransactionItemComponent: React.FC<TransactionItemProps> = ({
       onEdit(transaction);
     }
     x.set(0);
-  };
+  }, [onEditAmount, onEdit, transaction, x]);
 
-  const handleDeleteClick = () => {
+  const handleDeleteClick = useCallback(() => {
     hapticFeedback('medium');
     setShowConfirmDelete(true);
     x.set(0);
-  };
+  }, [x]);
 
-  const confirmDelete = () => {
+  const confirmDelete = useCallback(() => {
     hapticFeedback('heavy');
     onDelete(transaction.id, transaction.type);
     setShowConfirmDelete(false);
-  };
+  }, [onDelete, transaction.id, transaction.type]);
 
   return (
-    <motion.div 
-      layout
-      initial={{ opacity: 0, height: 0, x: -20, scale: 0.98 }}
-      animate={{ opacity: 1, height: 'auto', x: 0, scale: 1 }}
-      exit={{ opacity: 0, height: 0, scale: 0.98 }}
-      transition={{ 
-        duration: 0.4, 
-        ease: [0.16, 1, 0.3, 1], // Spring-like ease out
-        opacity: { duration: 0.3 },
-        layout: { duration: 0.3, ease: "easeInOut" }
-      }}
-      className="relative overflow-hidden"
-    >
-      <AnimatePresence>
-        {showConfirmDelete && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 z-50 flex items-center justify-center bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm p-6"
-          >
-            <div className="flex flex-col items-center justify-center gap-4 text-center">
-              <p className="text-sm md:text-lg font-bold text-slate-900 dark:text-white">هل أنت متأكد من حذف هذه المعاملة؟</p>
-              <div className="flex gap-3">
-                <button 
-                  onClick={() => setShowConfirmDelete(false)} 
-                  className="px-4 py-2 md:px-6 md:py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs md:text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                >
-                  إلغاء
-                </button>
-                <button 
-                  onClick={confirmDelete} 
-                  className="px-4 py-2 md:px-6 md:py-2.5 rounded-xl bg-rose-500 text-white font-semibold text-xs md:text-sm shadow-md shadow-rose-500/20 active:scale-95 transition-all outline outline-2 outline-rose-500/0 hover:outline-rose-500 hover:bg-white hover:text-rose-500 dark:hover:bg-slate-900"
-                >
-                  تأكيد الحذف
-                </button>
-              </div>
+    <div className="relative overflow-hidden">
+      {showConfirmDelete && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-white/95 dark:bg-slate-900/95 p-4 sm:p-6">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 text-center">
+            <p className="text-xs sm:text-sm md:text-base font-bold text-slate-900 dark:text-white">
+              هل أنت متأكد من حذف هذه المعاملة؟
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowConfirmDelete(false)}
+                className="px-4 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="px-4 py-1.5 rounded-xl bg-rose-500 text-white font-semibold text-xs shadow-sm shadow-rose-500/20 active:scale-95 transition-all hover:bg-rose-600 cursor-pointer"
+              >
+                تأكيد الحذف
+              </button>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+        </div>
+      )}
 
       {/* Swipe Background (Action Buttons) */}
       <div className="absolute inset-y-0 left-0 flex items-center justify-start pl-4 pr-3 gap-1.5 md:gap-2 bg-slate-50 dark:bg-slate-800/50 w-full z-0 border-b border-slate-100 dark:border-slate-800">
@@ -274,15 +303,11 @@ const TransactionItemComponent: React.FC<TransactionItemProps> = ({
               )}
               <span className="opacity-40">·</span>
               <span className="shrink-0 truncate max-w-[90px] sm:max-w-[140px]">
-                {transaction.accountId ? (
-                  accounts.find(a => a.id === transaction.accountId)?.name || 'حساب محذوف'
-                ) : (
-                  isExpense ? getPaymentLabel((transaction as any).paymentMethod) : 'بدون حساب'
-                )}
+                {accountName ?? (isExpense ? getPaymentLabel((transaction as any).paymentMethod) : 'بدون حساب')}
               </span>
               <span className="opacity-40">·</span>
               <span className="shrink-0 text-slate-400 dark:text-slate-500">
-                {format(parseISO(transaction.date), 'dd MMM yyyy', { locale: ar })}
+                {formattedDate}
               </span>
             </div>
           </div>
@@ -369,21 +394,28 @@ const TransactionItemComponent: React.FC<TransactionItemProps> = ({
           </div>
         </div>
       </motion.div>
-    </motion.div>
+    </div>
   );
 };
 
 export const TransactionItem = React.memo(TransactionItemComponent, (prevProps, nextProps) => {
   return (
     prevProps.transaction.id === nextProps.transaction.id &&
+    prevProps.transaction.type === nextProps.transaction.type &&
     prevProps.transaction.amount === nextProps.transaction.amount &&
     prevProps.transaction.date === nextProps.transaction.date &&
     prevProps.transaction.categoryId === nextProps.transaction.categoryId &&
+    prevProps.transaction.subcategoryId === nextProps.transaction.subcategoryId &&
     prevProps.transaction.note === nextProps.transaction.note &&
+    prevProps.transaction.source === nextProps.transaction.source &&
+    prevProps.transaction.paymentMethod === nextProps.transaction.paymentMethod &&
     prevProps.transaction.accountId === nextProps.transaction.accountId &&
+    prevProps.transaction.isTransfer === nextProps.transaction.isTransfer &&
     prevProps.currency === nextProps.currency &&
     prevProps.isSelectionMode === nextProps.isSelectionMode &&
-    prevProps.isSelected === nextProps.isSelected
+    prevProps.isSelected === nextProps.isSelected &&
+    prevProps.categoryMap === nextProps.categoryMap &&
+    prevProps.accountMap === nextProps.accountMap
   );
 });
 

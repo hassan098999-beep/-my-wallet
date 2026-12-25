@@ -5,7 +5,7 @@ import Header from './Header';
 import Sidebar from './Sidebar';
 import AddExpenseModal from './AddExpenseModal';
 import CategoryBudgetAlertWatcher from './CategoryBudgetAlertWatcher';
-import { useAppContext, useAddModalState } from '../store/AppContext';
+import { useAppContext, useAddModalState, QuickModalTemplate } from '../store/AppContext';
 import { Sparkles } from 'lucide-react';
 import { Expense } from '../types';
 
@@ -19,6 +19,10 @@ const AddExpenseModalHost = React.memo(() => {
     setEditingExpense,
     initialGoalId,
     setInitialGoalId,
+    initialModalType,
+    setInitialModalType,
+    initialModalTemplate,
+    setInitialModalTemplate,
   } = useAddModalState();
 
   const [isRendered, setIsRendered] = useState(isAddModalOpen);
@@ -26,10 +30,14 @@ const AddExpenseModalHost = React.memo(() => {
   const closeTimerRef = useRef<number | null>(null);
   const lastEditRef = useRef<Expense | null>(editingExpense);
   const lastGoalIdRef = useRef<string | null>(initialGoalId);
+  const lastTypeRef = useRef<'expense' | 'income' | 'transfer' | null>(initialModalType);
+  const lastTemplateRef = useRef<QuickModalTemplate | null>(initialModalTemplate);
 
   if (isAddModalOpen) {
     lastEditRef.current = editingExpense;
     lastGoalIdRef.current = initialGoalId;
+    lastTypeRef.current = initialModalType;
+    lastTemplateRef.current = initialModalTemplate;
   }
 
   useEffect(() => {
@@ -51,8 +59,12 @@ const AddExpenseModalHost = React.memo(() => {
         setIsClosing(false);
         lastEditRef.current = null;
         lastGoalIdRef.current = null;
+        lastTypeRef.current = null;
+        lastTemplateRef.current = null;
         setEditingExpense(null);
         setInitialGoalId(null);
+        setInitialModalType(null);
+        setInitialModalTemplate(null);
       }, MODAL_EXIT_DURATION_MS);
     }
 
@@ -62,7 +74,14 @@ const AddExpenseModalHost = React.memo(() => {
         closeTimerRef.current = null;
       }
     };
-  }, [isAddModalOpen, isRendered, setEditingExpense, setInitialGoalId]);
+  }, [
+    isAddModalOpen,
+    isRendered,
+    setEditingExpense,
+    setInitialGoalId,
+    setInitialModalType,
+    setInitialModalTemplate,
+  ]);
 
   const handleClose = useCallback(() => {
     setIsAddModalOpen(false);
@@ -77,6 +96,8 @@ const AddExpenseModalHost = React.memo(() => {
       onClose={handleClose}
       editExpenseData={(isClosing ? lastEditRef.current : editingExpense) || undefined}
       initialGoalId={(isClosing ? lastGoalIdRef.current : initialGoalId) || undefined}
+      initialType={(isClosing ? lastTypeRef.current : initialModalType) || undefined}
+      initialTemplate={(isClosing ? lastTemplateRef.current : initialModalTemplate) || undefined}
     />
   );
 });

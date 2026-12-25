@@ -49,7 +49,7 @@ interface TransactionsFiltersProps {
   clearAllFilters: () => void;
 }
 
-export const TransactionsFilters: React.FC<TransactionsFiltersProps> = ({
+const TransactionsFiltersComponent: React.FC<TransactionsFiltersProps> = ({
   searchTerm,
   setSearchTerm,
   transactionType,
@@ -606,3 +606,5 @@ export const TransactionsFilters: React.FC<TransactionsFiltersProps> = ({
     </motion.div>
   );
 };
+
+export const TransactionsFilters = React.memo(TransactionsFiltersComponent);

@@ -35,6 +35,8 @@ import {
   SeriesTogglePill,
 } from './ChartPrimitives';
 import { SavingsTrendChart } from './SavingsTrendChart';
+import { BudgetCategoryCharts } from '../budget/BudgetCategoryCharts';
+import { useAppContext } from '../../store/AppContext';
 
 export type ChartSubTab = 'monthly' | 'savings' | 'daily' | 'cumulative';
 
@@ -112,7 +114,15 @@ export const ChartsSection: React.FC<ChartsSectionProps> = React.memo(({
   onSelectMonth,
   onAddExpense,
 }) => {
+  const { hideBalances } = useAppContext();
   const uid = useId().replace(/:/g, '');
+  const categorySpentMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const item of categoryData) {
+      map[item.id] = item.value;
+    }
+    return map;
+  }, [categoryData]);
   const [dailyVisible, setDailyVisible] = useState({
     incomeAmount: true,
     expenseAmount: true,
@@ -768,6 +778,17 @@ export const ChartsSection: React.FC<ChartsSectionProps> = React.memo(({
           )}
         </div>
       </div>
+
+      {/* Interactive Category Cap Usage & Spending Share Analysis */}
+      <BudgetCategoryCharts
+        categories={categories}
+        categorySpentMap={categorySpentMap}
+        categoryBudgets={budget?.categoryBudgets || {}}
+        totalSpent={totalMonthlyExpense}
+        currency={currency}
+        hideBalances={hideBalances}
+        defaultMode="usage"
+      />
 
       {/* 3. Budget vs Actual Category Bar Chart (shown when category budgets exist) */}
       {budgetVsActualData.length > 0 && (

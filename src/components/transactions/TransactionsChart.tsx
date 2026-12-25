@@ -1,5 +1,4 @@
 import React from "react";
-import { motion } from "motion/react";
 import { ChartPie } from "lucide-react";
 import {
   PieChart as RechartsPieChart,
@@ -17,7 +16,7 @@ interface TransactionsChartProps {
   width: number;
 }
 
-export const TransactionsChart: React.FC<TransactionsChartProps> = ({
+const TransactionsChartComponent: React.FC<TransactionsChartProps> = ({
   categoryData,
   transactionType,
   currency,
@@ -26,12 +25,7 @@ export const TransactionsChart: React.FC<TransactionsChartProps> = ({
   if (categoryData.length === 0) return null;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.2 }}
-      className="card p-6 md:p-8"
-    >
+    <div className="card p-6 md:p-8 animate-page-enter">
       <div className="flex items-center justify-between mb-8 md:mb-12">
         <h2 className="text-[--text-h2] font-semibold text-slate-900 dark:text-white">
           {transactionType === "income"
@@ -56,11 +50,11 @@ export const TransactionsChart: React.FC<TransactionsChartProps> = ({
               dataKey="value"
               stroke="none"
               animationBegin={0}
-              animationDuration={1500}
+              animationDuration={450}
             >
               {categoryData.map((entry, index) => (
                 <Cell
-                  key={`cell-${index}`}
+                  key={`cell-${entry.name}-${index}`}
                   fill={entry.color}
                   className="hover:opacity-80 transition-opacity cursor-pointer"
                 />
@@ -70,7 +64,7 @@ export const TransactionsChart: React.FC<TransactionsChartProps> = ({
               content={({ active, payload }) => {
                 if (active && payload && payload.length) {
                   return (
-                    <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl p-5 rounded-3xl shadow-md border border-slate-100 dark:border-slate-800">
+                    <div className="bg-white/95 dark:bg-slate-900/95 p-5 rounded-3xl shadow-md border border-slate-100 dark:border-slate-800">
                       <p className="text-xs font-semibold text-slate-500 mb-2">
                         {payload[0].name}
                       </p>
@@ -89,6 +83,8 @@ export const TransactionsChart: React.FC<TransactionsChartProps> = ({
           </RechartsPieChart>
         </ResponsiveContainer>
       </div>
-    </motion.div>
+    </div>
   );
 };
+
+export const TransactionsChart = React.memo(TransactionsChartComponent);

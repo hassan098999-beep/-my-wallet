@@ -49,6 +49,7 @@ import { calculateSmartFinancialHealth } from '../utils/smartFinancialHealth';
 import PageHeader from '../components/ui/PageHeader';
 import { DynamicIcon } from '../components/DynamicIcon';
 import { ExportReportModal } from '../components/ExportReportModal';
+import { MonthlyShareCard } from '../components/monthly-report/MonthlyShareCard';
 
 const STORAGE_MONTH_KEY = 'masarifi_monthly_report_month';
 
@@ -134,6 +135,7 @@ export const MonthlyReport: React.FC = () => {
     firstDayOfMonth,
     dailyBudget,
     currency,
+    hideBalances,
     setIsAddModalOpen,
     setEditingExpense,
   } = useAppContext();
@@ -1057,6 +1059,20 @@ export const MonthlyReport: React.FC = () => {
               </p>
             )}
           </section>
+
+          {/* Shareable Monthly Summary Card (WhatsApp / Copy / Native Share) */}
+          <MonthlyShareCard
+            monthLabel={formattedMonthLabel}
+            rangeLabel={rangeLabel}
+            totalIncome={totalIncome}
+            totalExpense={totalConsumption}
+            netBalance={netBalance}
+            savingsRate={savingsRate}
+            budgetLimit={currentBudget?.totalLimit || currentBudget?.amount || 0}
+            topCategories={topCategories}
+            currency={currency}
+            hideBalances={hideBalances}
+          />
         </>
       )}
 
