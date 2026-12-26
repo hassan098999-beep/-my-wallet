@@ -211,6 +211,7 @@ const AssistantSettingsDrawer: React.FC<AssistantSettingsDrawerProps> = ({
                         </p>
                         <p className="text-[11px] opacity-80 font-bold">
                           زمن الاستجابة: {testResult.latencyMs} مللي ثانية
+                          {testResult.discoveredCount ? ` • تم اكتشاف ${testResult.discoveredCount} نموذج متاح` : ''}
                         </p>
                       </>
                     ) : (

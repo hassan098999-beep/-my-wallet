@@ -155,7 +155,10 @@ const AIManager = () => {
                         {testResult.model}
                       </span>
                     </p>
-                    <p className="text-[11px] opacity-80">زمن الاستجابة: {testResult.latencyMs} مللي ثانية</p>
+                    <p className="text-[11px] opacity-80">
+                      زمن الاستجابة: {testResult.latencyMs} مللي ثانية
+                      {testResult.discoveredCount ? ` • تم اكتشاف ${testResult.discoveredCount} نموذج متاح` : ''}
+                    </p>
                   </>
                 ) : (
                   <>

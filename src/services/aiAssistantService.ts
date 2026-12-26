@@ -5,9 +5,15 @@ import { buildAgentFunctionDeclarations, buildUntrustedDataBlock } from '../util
 import { getApiKey, MODEL_NAME } from './geminiService';
 
 export const AI_MODEL_PREF_STORAGE_KEY = 'masarifi_ai_model_pref_v1';
+export const AI_DISCOVERED_MODELS_KEY = 'masarifi_ai_discovered_models_v1';
 export const AI_CHAT_HISTORY_STORAGE_KEY = 'masarifi_ai_chat_messages_v1';
 
-export type AssistantModelPreference = 'auto' | 'gemini-2.5-flash' | 'gemini-flash-latest' | 'gemini-2.0-flash';
+export type AssistantModelPreference =
+  | 'auto'
+  | 'gemini-2.5-flash'
+  | 'gemini-2.5-flash-lite'
+  | 'gemini-2.0-flash'
+  | 'gemini-flash-latest';
 
 export interface AssistantModelOption {
   value: AssistantModelPreference;
@@ -18,35 +24,54 @@ export interface AssistantModelOption {
 export const ASSISTANT_MODEL_OPTIONS: AssistantModelOption[] = [
   {
     value: 'auto',
-    label: 'تلقائي (موصى به)',
-    description: 'يختار أسرع نموذج متاح تلقائياً مع تبديل احتياطي عند أي خطأ',
+    label: 'تلقائي ذكي (موصى به)',
+    description: 'يكتشف النماذج المتاحة لمفتاحك ويبدّل تلقائياً لأسرع نموذج يعمل',
   },
   {
     value: 'gemini-2.5-flash',
     label: 'Gemini 2.5 Flash',
-    description: 'متوازن، سريع ودقيق في فهم الدارجة التونسية والأدوات',
+    description: 'دقيق ومتوازن في فهم الدارجة التونسية والأدوات المالية',
   },
   {
-    value: 'gemini-flash-latest',
-    label: 'Gemini Flash Latest',
-    description: 'أحدث نسخة مستقرة من سلسلة Flash',
+    value: 'gemini-2.5-flash-lite',
+    label: 'Gemini 2.5 Flash Lite',
+    description: 'فائق السرعة ومثالي للاتصال البطيء على الهاتف',
   },
   {
     value: 'gemini-2.0-flash',
     label: 'Gemini 2.0 Flash',
-    description: 'بديل سريع وخفيف ومتوافق مع معظم المفاتيح',
+    description: 'سريع وخفيف ومتوافق مع معظم المفاتيح',
+  },
+  {
+    value: 'gemini-flash-latest',
+    label: 'Gemini Flash Latest',
+    description: 'أحدث نسخة Flash من Google',
   },
 ];
 
-const FALLBACK_MODELS: string[] = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
+// Ordered by reliability, speed on mobile, and tool-calling support
+const PREFERRED_MODEL_ORDER: string[] = [
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
+  'gemini-flash-latest',
+  'gemini-1.5-flash',
+];
+
+const MODEL_DISCOVERY_TIMEOUT_MS = 10_000;
+const PING_TIMEOUT_MS = 12_000;
+const CHAT_PER_MODEL_TIMEOUT_MS = 22_000;
+const GEMINI_REST_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
 export const getStoredModelPreference = (): AssistantModelPreference => {
   const saved = safeStorage.getItem(AI_MODEL_PREF_STORAGE_KEY);
   if (
     saved === 'auto' ||
     saved === 'gemini-2.5-flash' ||
-    saved === 'gemini-flash-latest' ||
-    saved === 'gemini-2.0-flash'
+    saved === 'gemini-2.5-flash-lite' ||
+    saved === 'gemini-2.0-flash' ||
+    saved === 'gemini-flash-latest'
   ) {
     return saved;
   }
@@ -57,12 +82,34 @@ export const setStoredModelPreference = (pref: AssistantModelPreference): void =
   safeStorage.setItem(AI_MODEL_PREF_STORAGE_KEY, pref);
 };
 
-export const getCandidateModels = (pref: AssistantModelPreference): string[] => {
-  if (pref !== 'auto') {
-    return [pref, ...FALLBACK_MODELS.filter((m) => m !== pref)];
+const getCachedDiscoveredModels = (): string[] => {
+  try {
+    const raw = safeStorage.getItem(AI_DISCOVERED_MODELS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((m): m is string => typeof m === 'string') : [];
+  } catch {
+    return [];
   }
-  const ordered = [MODEL_NAME, ...FALLBACK_MODELS];
-  return Array.from(new Set(ordered));
+};
+
+const saveDiscoveredModels = (models: string[]): void => {
+  try {
+    safeStorage.setItem(AI_DISCOVERED_MODELS_KEY, JSON.stringify(models.slice(0, 10)));
+  } catch {
+    // ignore storage errors
+  }
+};
+
+export const getCandidateModels = (
+  pref: AssistantModelPreference,
+  discoveredModels?: string[]
+): string[] => {
+  const discovered = discoveredModels && discoveredModels.length > 0 ? discoveredModels : getCachedDiscoveredModels();
+  if (pref !== 'auto') {
+    return Array.from(new Set([pref, ...discovered, ...PREFERRED_MODEL_ORDER]));
+  }
+  return Array.from(new Set([...discovered, MODEL_NAME, ...PREFERRED_MODEL_ORDER]));
 };
 
 export type AssistantErrorCode =
@@ -85,7 +132,24 @@ export interface ClassifiedAssistantError {
   shouldResetHistory: boolean;
 }
 
-const REQUEST_TIMEOUT_MS = 35_000;
+const fetchWithTimeout = async (
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> => {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('REQUEST_TIMEOUT');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
+};
 
 const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T> =>
   new Promise<T>((resolve, reject) => {
@@ -106,7 +170,12 @@ const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T> =>
 const extractErrorInfo = (error: unknown): { status?: number; message: string; raw: string } => {
   if (!error) return { message: '', raw: '' };
   const errObj = error as Record<string, any>;
-  const status = typeof errObj.status === 'number' ? errObj.status : typeof errObj.code === 'number' ? errObj.code : undefined;
+  const status =
+    typeof errObj.status === 'number'
+      ? errObj.status
+      : typeof errObj.code === 'number'
+      ? errObj.code
+      : undefined;
   const msg = typeof errObj.message === 'string' ? errObj.message : String(error);
   let raw = msg;
   try {
@@ -120,7 +189,11 @@ const extractErrorInfo = (error: unknown): { status?: number; message: string; r
   return { status, message: msg, raw };
 };
 
-export const classifyGeminiError = (error: unknown, hasAnyApiKey: boolean): ClassifiedAssistantError => {
+export const classifyGeminiError = (
+  error: unknown,
+  hasAnyApiKey: boolean,
+  attemptSummary?: string
+): ClassifiedAssistantError => {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return {
       code: 'OFFLINE',
@@ -133,13 +206,20 @@ export const classifyGeminiError = (error: unknown, hasAnyApiKey: boolean): Clas
 
   const { status, message, raw } = extractErrorInfo(error);
   const upper = `${message} ${raw}`.toUpperCase();
+  const detail = [attemptSummary, raw.slice(0, 140)].filter(Boolean).join(' | ');
 
-  if (upper.includes('REQUEST_TIMEOUT') || upper.includes('TIMED OUT') || upper.includes('ABORT')) {
+  if (
+    upper.includes('REQUEST_TIMEOUT') ||
+    upper.includes('TIMED OUT') ||
+    upper.includes('ABORTERROR') ||
+    upper.includes('ABORT')
+  ) {
     return {
       code: 'TIMEOUT',
-      userMessage: 'استغرق الاتصال بالمساعد الذكي وقتاً أطول من المعتاد، ولم يتم حفظ أي عملية.',
-      suggestion: 'تحقق من سرعة الشبكة وحاول إرسال الطلب مجدداً.',
-      technicalDetail: 'TIMEOUT',
+      userMessage: 'استغرق الاتصال بخوادم Google Gemini وقتاً أطول من المعتاد، ولم يتم حفظ أي عملية.',
+      suggestion:
+        'إذا كان اتصال الإنترنت بطيئاً أو مقيداً، جرّب التبديل إلى شبكة أخرى (مثل بيانات الهاتف 4G) أو اختيار نموذج Gemini 2.5 Flash Lite من الإعدادات.',
+      technicalDetail: detail || 'TIMEOUT',
       isKeyError: false,
       shouldResetHistory: false,
     };
@@ -167,8 +247,8 @@ export const classifyGeminiError = (error: unknown, hasAnyApiKey: boolean): Clas
     return {
       code: 'API_KEY_INVALID',
       userMessage: 'مفتاح Gemini API غير صالح أو لا يملك صلاحية الوصول، ولم يتم حفظ أي عملية.',
-      suggestion: 'تأكد من نسخ المفتاح كاملاً من Google AI Studio أو فعّل المفتاح ثم اختبر الاتصال.',
-      technicalDetail: raw.slice(0, 140),
+      suggestion: 'تأكد من نسخ المفتاح كاملاً من Google AI Studio أو إنشاء مفتاح جديد ثم اختبر الاتصال.',
+      technicalDetail: detail || raw.slice(0, 140),
       isKeyError: true,
       shouldResetHistory: false,
     };
@@ -184,8 +264,8 @@ export const classifyGeminiError = (error: unknown, hasAnyApiKey: boolean): Clas
     return {
       code: 'QUOTA_EXCEEDED',
       userMessage: 'تم بلوغ الحد المؤقت للطلبات على هذا المفتاح، ولم يتم حفظ أي عملية.',
-      suggestion: 'انتظر دقيقة ثم أعد المحاولة، أو استخدم مفتاح API خاصاً بك.',
-      technicalDetail: '429 RESOURCE_EXHAUSTED',
+      suggestion: 'انتظر دقيقة ثم أعد المحاولة، أو اختر نموذجاً أخف مثل Gemini 2.5 Flash Lite.',
+      technicalDetail: detail || '429 RESOURCE_EXHAUSTED',
       isKeyError: true,
       shouldResetHistory: false,
     };
@@ -194,24 +274,30 @@ export const classifyGeminiError = (error: unknown, hasAnyApiKey: boolean): Clas
   if (
     status === 404 ||
     upper.includes('NOT_FOUND') ||
-    upper.includes('MODEL') && (upper.includes('NOT FOUND') || upper.includes('NOT SUPPORTED') || upper.includes('DEPRECATED'))
+    (upper.includes('MODEL') &&
+      (upper.includes('NOT FOUND') || upper.includes('NOT SUPPORTED') || upper.includes('DEPRECATED')))
   ) {
     return {
       code: 'MODEL_ERROR',
       userMessage: 'نموذج الذكاء الاصطناعي المحدد غير متاح لهذا المفتاح حالياً، ولم يتم حفظ أي عملية.',
-      suggestion: 'افتح الإعدادات واختر «تلقائي (موصى به)» أو بدّل النموذج يدوياً.',
-      technicalDetail: raw.slice(0, 140),
+      suggestion: 'افتح الإعدادات واختر «تلقائي ذكي» أو اضغط «اختبار الاتصال» لتحديث قائمة النماذج.',
+      technicalDetail: detail || raw.slice(0, 140),
       isKeyError: false,
       shouldResetHistory: false,
     };
   }
 
-  if (status === 400 || upper.includes('INVALID_ARGUMENT') || upper.includes('THOUGHT_SIGNATURE') || upper.includes('THINKING')) {
+  if (
+    status === 400 ||
+    upper.includes('INVALID_ARGUMENT') ||
+    upper.includes('THOUGHT_SIGNATURE') ||
+    upper.includes('THINKING')
+  ) {
     return {
       code: 'BAD_REQUEST',
       userMessage: 'تعذر معالجة صيغة الطلب أو سياق المحادثة، ولم يتم حفظ أي عملية.',
       suggestion: 'تم تحديث سياق المحادثة تلقائياً. يرجى إعادة إرسال رسالتك.',
-      technicalDetail: raw.slice(0, 160),
+      technicalDetail: detail || raw.slice(0, 160),
       isKeyError: false,
       shouldResetHistory: true,
     };
@@ -227,8 +313,8 @@ export const classifyGeminiError = (error: unknown, hasAnyApiKey: boolean): Clas
     return {
       code: 'NETWORK',
       userMessage: 'تعذر الوصول إلى خوادم Google Gemini بسبب مشكلة في الشبكة، ولم يتم حفظ أي عملية.',
-      suggestion: 'تحقق من الاتصال أو مانع الإعلانات/الشبكة الخاصة ثم أعد المحاولة.',
-      technicalDetail: raw.slice(0, 140),
+      suggestion: 'تحقق من الاتصال أو مانع الإعلانات/الشبكة الخاصة (VPN) ثم أعد المحاولة.',
+      technicalDetail: detail || raw.slice(0, 140),
       isKeyError: false,
       shouldResetHistory: false,
     };
@@ -238,7 +324,7 @@ export const classifyGeminiError = (error: unknown, hasAnyApiKey: boolean): Clas
     code: 'UNKNOWN',
     userMessage: 'حدث خطأ غير متوقع أثناء الاتصال بالمساعد الذكي، ولم يتم حفظ أي عملية.',
     suggestion: 'جرّب «اختبار الاتصال» من إعدادات المساعد لمعرفة السبب الدقيق.',
-    technicalDetail: raw.slice(0, 160),
+    technicalDetail: detail || raw.slice(0, 160),
     isKeyError: false,
     shouldResetHistory: false,
   };
@@ -247,29 +333,113 @@ export const classifyGeminiError = (error: unknown, hasAnyApiKey: boolean): Clas
 const isRetryableModelError = (error: unknown): boolean => {
   const { status, message, raw } = extractErrorInfo(error);
   const upper = `${message} ${raw}`.toUpperCase();
-  if (status === 401 || status === 403 || upper.includes('API_KEY_INVALID') || upper.includes('API KEY NOT VALID')) {
+  // Never retry auth errors across models
+  if (
+    status === 401 ||
+    status === 403 ||
+    upper.includes('API_KEY_INVALID') ||
+    upper.includes('API KEY NOT VALID') ||
+    upper.includes('INVALID API KEY') ||
+    upper.includes('PERMISSION_DENIED') ||
+    upper.includes('UNAUTHENTICATED')
+  ) {
     return false;
   }
   return (
     status === 404 ||
+    status === 408 ||
     status === 429 ||
     status === 500 ||
+    status === 502 ||
     status === 503 ||
+    status === 504 ||
+    upper.includes('REQUEST_TIMEOUT') ||
+    upper.includes('ABORT') ||
+    upper.includes('TIMED OUT') ||
     upper.includes('NOT_FOUND') ||
     upper.includes('OVERLOADED') ||
     upper.includes('UNAVAILABLE') ||
+    upper.includes('RESOURCE_EXHAUSTED') ||
     upper.includes('THINKING') ||
     (upper.includes('MODEL') && (upper.includes('NOT FOUND') || upper.includes('NOT SUPPORTED')))
   );
+};
+
+const shortAttemptTag = (model: string, err: unknown): string => {
+  const { status, message } = extractErrorInfo(err);
+  if (status) return `${model}:${status}`;
+  if (message.toUpperCase().includes('TIMEOUT') || message.toUpperCase().includes('ABORT')) {
+    return `${model}:TIMEOUT`;
+  }
+  if (message.toUpperCase().includes('429')) return `${model}:429`;
+  if (message.toUpperCase().includes('503')) return `${model}:503`;
+  if (message.toUpperCase().includes('404')) return `${model}:404`;
+  return `${model}:ERR`;
+};
+
+/**
+ * Fast REST check that validates the API key AND discovers real generateContent models
+ * available to this specific key in a single round-trip (no SDK p-retry delay).
+ */
+export const discoverAvailableModels = async (
+  apiKey: string
+): Promise<{ models: string[]; ok: boolean; error?: unknown }> => {
+  const url = `${GEMINI_REST_BASE}/models?pageSize=100&key=${encodeURIComponent(apiKey)}`;
+  try {
+    const res = await fetchWithTimeout(url, { method: 'GET' }, MODEL_DISCOVERY_TIMEOUT_MS);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err: any = new Error(data?.error?.message || `HTTP ${res.status}`);
+      err.status = res.status;
+      return { models: [], ok: false, error: err };
+    }
+
+    const rawModels: any[] = Array.isArray(data?.models) ? data.models : [];
+    const usable = rawModels
+      .filter(
+        (m) =>
+          typeof m?.name === 'string' &&
+          Array.isArray(m?.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes('generateContent')
+      )
+      .map((m) => String(m.name).replace(/^models\//, ''))
+      .filter((name) => name.includes('gemini') && !name.includes('embedding') && !name.includes('imagen') && !name.includes('veo') && !name.includes('tts'));
+
+    // Prioritize fast flash models suitable for mobile & function calling
+    const ranked = [
+      ...PREFERRED_MODEL_ORDER.filter((m) => usable.includes(m)),
+      ...usable.filter(
+        (m) =>
+          !PREFERRED_MODEL_ORDER.includes(m) &&
+          m.includes('flash') &&
+          !m.includes('thinking') &&
+          !m.includes('image') &&
+          !m.includes('audio')
+      ),
+    ];
+
+    const finalModels = Array.from(new Set(ranked));
+    if (finalModels.length > 0) {
+      saveDiscoveredModels(finalModels);
+    }
+    return { models: finalModels, ok: true };
+  } catch (err) {
+    return { models: [], ok: false, error: err };
+  }
 };
 
 export interface ConnectionTestResult {
   ok: boolean;
   model?: string;
   latencyMs?: number;
+  discoveredCount?: number;
   error?: ClassifiedAssistantError;
 }
 
+/**
+ * Direct REST connection test with real AbortController timeout and zero hidden retries.
+ * Disables thinkingBudget on 2.5 models so the ping finishes in < 1s even on slow mobile Wi-Fi.
+ */
 export const testGeminiConnection = async (
   overrideApiKey?: string,
   preferredModel: AssistantModelPreference = getStoredModelPreference()
@@ -289,29 +459,92 @@ export const testGeminiConnection = async (
     };
   }
 
-  const ai = new GoogleGenAI({ apiKey: key });
-  const candidates = getCandidateModels(preferredModel);
-  let lastError: unknown = null;
+  // Step 1: Discover available models & immediately catch invalid keys / network failures
+  const discovery = await discoverAvailableModels(key);
+  if (!discovery.ok && discovery.error && !isRetryableModelError(discovery.error)) {
+    return {
+      ok: false,
+      error: classifyGeminiError(discovery.error, true, 'models:FAIL'),
+    };
+  }
 
+  const candidates = getCandidateModels(preferredModel, discovery.models).slice(0, 4);
+  const attempts: string[] = [];
+  let lastError: unknown = discovery.error || null;
+
+  // Step 2: Fast direct REST ping on each candidate model (zero hidden SDK retries)
   for (const model of candidates) {
     const start = performance.now();
+    const is25 = model.startsWith('gemini-2.5');
+    const body: Record<string, any> = {
+      contents: [{ role: 'user', parts: [{ text: 'قل: جاهز' }] }],
+      generationConfig: {
+        maxOutputTokens: 16,
+        ...(is25 ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      },
+    };
+
     try {
-      const response = await withTimeout(
-        ai.models.generateContent({
-          model,
-          contents: 'أجب بكلمة واحدة فقط: جاهز',
-        }),
-        20_000
+      const res = await fetchWithTimeout(
+        `${GEMINI_REST_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+        PING_TIMEOUT_MS
       );
-      if (response && (response.text || response.candidates?.length)) {
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && (data?.candidates?.length > 0)) {
+        // Put the working model at the front of the cache so chat uses it first!
+        const updatedCache = Array.from(new Set([model, ...discovery.models, ...getCachedDiscoveredModels()]));
+        saveDiscoveredModels(updatedCache);
         return {
           ok: true,
           model,
           latencyMs: Math.round(performance.now() - start),
+          discoveredCount: discovery.models.length || undefined,
         };
+      }
+
+      const err: any = new Error(data?.error?.message || `HTTP ${res.status}`);
+      err.status = res.status;
+      lastError = err;
+      attempts.push(shortAttemptTag(model, err));
+
+      // Retry without thinkingConfig if 2.5 rejected thinkingBudget
+      if (is25 && res.status === 400 && String(err.message).toLowerCase().includes('thinking')) {
+        const retryRes = await fetchWithTimeout(
+          `${GEMINI_REST_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: 'قل: جاهز' }] }],
+              generationConfig: { maxOutputTokens: 16 },
+            }),
+          },
+          PING_TIMEOUT_MS
+        );
+        const retryData = await retryRes.json().catch(() => ({}));
+        if (retryRes.ok && retryData?.candidates?.length > 0) {
+          saveDiscoveredModels(Array.from(new Set([model, ...discovery.models])));
+          return {
+            ok: true,
+            model,
+            latencyMs: Math.round(performance.now() - start),
+            discoveredCount: discovery.models.length || undefined,
+          };
+        }
+      }
+
+      if (!isRetryableModelError(err)) {
+        break;
       }
     } catch (err) {
       lastError = err;
+      attempts.push(shortAttemptTag(model, err));
       if (!isRetryableModelError(err)) {
         break;
       }
@@ -320,7 +553,7 @@ export const testGeminiConnection = async (
 
   return {
     ok: false,
-    error: classifyGeminiError(lastError, true),
+    error: classifyGeminiError(lastError, true, attempts.join(', ')),
   };
 };
 
@@ -406,18 +639,11 @@ export interface GenerateAssistantTurnResult {
   nextUserContent: { role: 'user'; parts: any[] };
 }
 
-/**
- * Normalizes chat history so it stays valid for Gemini API:
- * - Bounded length (last 16 entries)
- * - Starts with a user message
- * - Avoids malformed dangling entries
- */
 export const sanitizeHistoryForRequest = (history: any[], maxEntries = 16): any[] => {
   const sliced = history.length > maxEntries ? history.slice(history.length - maxEntries) : [...history];
   while (sliced.length > 0 && sliced[0]?.role !== 'user') {
     sliced.shift();
   }
-  // Remove leading functionResponse user turns without their preceding model functionCall
   while (
     sliced.length > 0 &&
     sliced[0]?.role === 'user' &&
@@ -432,18 +658,30 @@ export const sanitizeHistoryForRequest = (history: any[], maxEntries = 16): any[
   return sliced;
 };
 
+/**
+ * Uses retryOptions: { attempts: 1 } so @google/genai NEVER silently hangs on 5 p-retry attempts
+ * when a model returns 429/503/504, and immediately falls back to the next working model.
+ */
 export const generateAssistantTurn = async (
   input: GenerateAssistantTurnInput
 ): Promise<GenerateAssistantTurnResult> => {
-  const ai = new GoogleGenAI({ apiKey: input.apiKey });
+  const ai = new GoogleGenAI({
+    apiKey: input.apiKey,
+    httpOptions: {
+      timeout: CHAT_PER_MODEL_TIMEOUT_MS,
+      retryOptions: { attempts: 1 },
+    },
+  });
+
   const agentOperationDeclarations = buildAgentFunctionDeclarations(input.accounts, input.categories);
-  const candidates = getCandidateModels(input.preferredModel);
+  const candidates = getCandidateModels(input.preferredModel).slice(0, 4);
 
   const sanitizedHistory = sanitizeHistoryForRequest(input.history);
   const nextUserContent = { role: 'user' as const, parts: input.userParts };
   const contents = [...sanitizedHistory, nextUserContent];
 
   let lastError: unknown = null;
+  const attempts: string[] = [];
 
   for (const model of candidates) {
     try {
@@ -460,8 +698,12 @@ export const generateAssistantTurn = async (
             ],
           },
         }),
-        REQUEST_TIMEOUT_MS
+        CHAT_PER_MODEL_TIMEOUT_MS + 1500
       );
+
+      // Remember the fast working model for future messages
+      const existing = getCachedDiscoveredModels();
+      saveDiscoveredModels(Array.from(new Set([model, ...existing])));
 
       return {
         response,
@@ -470,6 +712,7 @@ export const generateAssistantTurn = async (
       };
     } catch (err) {
       lastError = err;
+      attempts.push(shortAttemptTag(model, err));
       console.warn(`Assistant model "${model}" failed:`, err);
       if (!isRetryableModelError(err)) {
         throw err;
@@ -477,5 +720,7 @@ export const generateAssistantTurn = async (
     }
   }
 
-  throw lastError || new Error('MODEL_ERROR');
+  const finalErr: any = lastError instanceof Error ? lastError : new Error('MODEL_ERROR');
+  finalErr.message = `${finalErr.message} [${attempts.join(', ')}]`;
+  throw finalErr;
 };

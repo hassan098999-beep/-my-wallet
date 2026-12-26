@@ -44,7 +44,7 @@ export const getFinancialAdvice = async (
 ): Promise<FinancialAdvice[]> => {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Gemini API key is missing');
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 22000, retryOptions: { attempts: 1 } } });
 
   try {
     const response = await ai.models.generateContent({
@@ -122,7 +122,7 @@ export const getFinancialForecast = async (
 ): Promise<FinancialForecast[]> => {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Gemini API key is missing');
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 22000, retryOptions: { attempts: 1 } } });
 
   try {
     const response = await ai.models.generateContent({
@@ -208,7 +208,7 @@ export const calculateFinancialHealth = async (
     return buildFallbackHealthAssessment(savingsRate, budgetDiscipline, emergencyMonths, totalBalance, totalExpenses, budgetAmount);
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 22000, retryOptions: { attempts: 1 } } });
 
   try {
     const response = await ai.models.generateContent({
@@ -358,7 +358,7 @@ export const generateSavingPlanAI = async (
     return buildFallbackSavingPlan(goalName, targetAmount, timeframeMonths, monthlyReq);
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 22000, retryOptions: { attempts: 1 } } });
 
   try {
     const response = await ai.models.generateContent({
@@ -481,7 +481,7 @@ export const scanReceipt = async (
 }> => {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Gemini API key is missing');
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 22000, retryOptions: { attempts: 1 } } });
 
   try {
     const response = await ai.models.generateContent({
@@ -568,7 +568,7 @@ export const getSmartSavingChallenge = async (
     return buildFallbackChallenge(categoryTotals);
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 22000, retryOptions: { attempts: 1 } } });
 
   try {
     const response = await ai.models.generateContent({
@@ -736,7 +736,7 @@ export const generateAISavingsTips = async (
     return buildFallbackSavingsTips(patterns, currency, categories);
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 22000, retryOptions: { attempts: 1 } } });
 
   try {
     const response = await ai.models.generateContent({
@@ -997,7 +997,7 @@ export const analyzeSpendingHabitsAI = async (
       ? Math.max(1, metrics.periodDays / 30)
       : 1;
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 22000, retryOptions: { attempts: 1 } } });
 
   try {
     const response = await ai.models.generateContent({
@@ -1254,7 +1254,7 @@ export const generateSmartHealthAIReview = async (payload: {
     throw new Error('API_KEY_MISSING');
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 22000, retryOptions: { attempts: 1 } } });
 
   try {
     const response = await ai.models.generateContent({
