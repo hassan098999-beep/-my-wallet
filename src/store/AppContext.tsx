@@ -115,13 +115,13 @@ interface AppContextType {
   setInitialModalTemplate: (tpl: QuickModalTemplate | null) => void;
   login: (email?: string) => void;
   logout: () => void;
-  addExpense: (exp: Omit<Expense, 'id'>) => Promise<void>;
+  addExpense: (exp: Omit<Expense, 'id'>) => Promise<Expense>;
   updateExpense: (id: string, updates: Partial<Expense>) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
   bulkUpdateExpenses: (ids: string[], updates: Partial<Expense>) => Promise<void>;
   bulkUpdateIncome: (ids: string[], updates: Partial<Income>) => Promise<void>;
   bulkDeleteTransactions: (expenseIds: string[], incomeIds: string[]) => Promise<void>;
-  addIncome: (inc: Omit<Income, 'id' | 'createdAt'> & { createdAt?: string }) => Promise<void>;
+  addIncome: (inc: Omit<Income, 'id' | 'createdAt'> & { createdAt?: string }) => Promise<Income>;
   updateIncome: (id: string, updates: Partial<Income>) => Promise<void>;
   deleteIncome: (id: string) => Promise<void>;
   addRecurringExpense: (exp: Omit<RecurringExpense, 'id'>) => Promise<void>;
@@ -149,10 +149,11 @@ interface AppContextType {
     }
   ) => Promise<void>;
   splitExpense: (expenseId: string, parts: { categoryId: string; amount: number; subcategoryId?: string; note?: string }[]) => Promise<void>;
-  addDebt: (debt: Omit<Debt, 'id'>) => Promise<void>;
+  addDebt: (debt: Omit<Debt, 'id'>) => Promise<Debt>;
   addDebtPayment: (id: string, amount: number, note?: string, accountId?: string) => Promise<void>;
   toggleDebtPaid: (id: string) => Promise<void>;
   deleteDebt: (id: string) => Promise<void>;
+  restoreDebt: (id: string, snapshot: Debt) => Promise<void>;
   addGamaeya: (gamaeya: Omit<Gamaeya, 'id' | 'status'> & { status?: 'active' | 'completed' }) => Promise<void>;
   payGamaeyaMonth: (id: string, monthNum: number) => Promise<void>;
   receiveGamaeyaPayout: (gamaeyaId: string) => Promise<void>;
@@ -798,7 +799,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
 
   // Wrapped actions
-  const addExpense = async (exp: Omit<Expense, 'id'>) => {
+  const addExpense = async (exp: Omit<Expense, 'id'>): Promise<Expense> => {
     const newExp: Expense = {
       ...exp,
       id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -818,7 +819,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!qualifiesForRoundUp) {
       setExpenses(prev => [newExp, ...prev]);
       toast.success('تمت إضافة المصروف بنجاح');
-      return;
+      return newExp;
     }
 
     const roundUpAmount = calculateRoundUpAmount(
@@ -828,7 +829,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (roundUpAmount <= 0) {
       setExpenses(prev => [newExp, ...prev]);
       toast.success('تمت إضافة المصروف بنجاح');
-      return;
+      return newExp;
     }
 
     // Resolve target piggy bank goal (auto-create one if none exists yet)
@@ -922,6 +923,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toast.success('تم التراجع عن إيداع الفكة التلقائية');
       }
     );
+    return newExp;
   };
 
   const updateExpense = async (id: string, updates: Partial<Expense>) => {
@@ -1019,7 +1021,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const addIncome = async (inc: Omit<Income, 'id' | 'createdAt'> & { createdAt?: string }) => {
+  const addIncome = async (inc: Omit<Income, 'id' | 'createdAt'> & { createdAt?: string }): Promise<Income> => {
     const newInc: Income = {
       ...inc,
       id: `inc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1027,6 +1029,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setIncome(prev => [newInc, ...prev]);
     toast.success('تمت إضافة الدخل بنجاح');
+    return newInc;
   };
 
   const updateIncome = async (id: string, updates: Partial<Income>) => {
@@ -1497,10 +1500,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
-  const addDebt = async (debt: Omit<Debt, 'id'>) => {
+  const addDebt = async (debt: Omit<Debt, 'id'>): Promise<Debt> => {
     const newDebt: Debt = { ...debt, id: 'debt-' + Date.now() };
     setDebts(prev => [newDebt, ...prev]);
     toast.success('تم تسجيل الدين بنجاح');
+    return newDebt;
+  };
+
+  const restoreDebt = async (id: string, snapshot: Debt) => {
+    setDebts(prev => prev.map(d => (d.id === id ? snapshot : d)));
   };
 
   const addDebtPayment = async (id: string, amount: number, note?: string, accountId?: string) => {
@@ -1978,6 +1986,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addDebtPayment,
     toggleDebtPaid,
     deleteDebt,
+    restoreDebt,
     addGamaeya,
     payGamaeyaMonth,
     receiveGamaeyaPayout,
