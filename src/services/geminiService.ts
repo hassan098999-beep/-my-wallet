@@ -21,6 +21,21 @@ import { computeSpendingHabits, buildHabitsContextSummary } from "../utils/spend
 
 export const MODEL_NAME = "gemini-flash-latest";
 
+export const getActiveModelName = (): string => {
+  try {
+    const raw = safeStorage.getItem('masarifi_ai_discovered_models_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && typeof parsed[0] === 'string' && parsed[0].trim()) {
+        return parsed[0].trim();
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return MODEL_NAME;
+};
+
 export const getApiKey = () => {
   if (typeof window !== 'undefined') {
     return safeStorage.getItem('gemini_api_key') || 
@@ -48,7 +63,7 @@ export const getFinancialAdvice = async (
 
   try {
     const response = await ai.models.generateContent({
-      model: MODEL_NAME,
+      model: getActiveModelName(),
       contents: `
         بصفتك مستشاراً مالياً ذكياً وخبيراً في الاقتصاد التونسي ومتخصصاً في مساعدة عائلة تونسية شابة تتكون من (أب وأم وطفل رضيع)، قم بتحليل البيانات المالية التالية وقدم 3 إلى 4 نصائح عملية ومخصصة لهذه العائلة التونسية.
         العملة المستخدمة: الدينار التونسي (TND) - تذكر أن 1 دينار = 1000 مليم (المليمات مهمة جداً في تونس).
@@ -126,7 +141,7 @@ export const getFinancialForecast = async (
 
   try {
     const response = await ai.models.generateContent({
-      model: MODEL_NAME,
+      model: getActiveModelName(),
       contents: `
         بصفتك خبيراً في التنبؤ المالي بالسوق التونسي، قم بتحليل البيانات التاريخية وتوقع الرصيد الإجمالي للأشهر الثلاثة القادمة بالدينار التونسي (TND).
         العملة المستخدمة: TND (1 دينار = 1000 مليم).
@@ -212,7 +227,7 @@ export const calculateFinancialHealth = async (
 
   try {
     const response = await ai.models.generateContent({
-      model: MODEL_NAME,
+      model: getActiveModelName(),
       contents: `
         بصفتك كبير المستشارين الماليين ومدقق العافية المالية في تونس، قم بإجراء تقييم دقيق وشامل للصحة المالية (Financial Health Audit) لعائلة تونسية شابة.
         العملة: TND (الدينار التونسي = 1000 مليم).
@@ -362,7 +377,7 @@ export const generateSavingPlanAI = async (
 
   try {
     const response = await ai.models.generateContent({
-      model: MODEL_NAME,
+      model: getActiveModelName(),
       contents: `
         بصفتك مهندس تخطيط مالي ذكي، صمم خطة ادخار دقيقة ومحكمة لتحقيق الهدف المالي التالي:
         - اسم الهدف: ${goalName}
@@ -485,7 +500,7 @@ export const scanReceipt = async (
 
   try {
     const response = await ai.models.generateContent({
-      model: MODEL_NAME,
+      model: getActiveModelName(),
       contents: {
         parts: [
           {
@@ -572,7 +587,7 @@ export const getSmartSavingChallenge = async (
 
   try {
     const response = await ai.models.generateContent({
-      model: MODEL_NAME,
+      model: getActiveModelName(),
       contents: `
         بصفتك مستشاراً مالياً ذكياً خبيراً في الاقتصاد التونسي ومخطط ميزانيات مبتكر، قم بتحليل نمط الإنفاق الشهري للمستخدم واقتراح "تحدي توفير ذكي ومخصص" (Smart Saving Challenge) لمساعدته على توفير المال بذكاء خلال الفترة القادمة.
         
@@ -740,7 +755,7 @@ export const generateAISavingsTips = async (
 
   try {
     const response = await ai.models.generateContent({
-      model: MODEL_NAME,
+      model: getActiveModelName(),
       contents: `
         بصفتك مستشاراً مالياً ذكياً وخبيراً في ترشيد المصاريف للعائلات والأفراد في تونس، قم بتحليل أنماط الإنفاق المسجلة في التطبيق وقدم من 3 إلى 5 نصائح مخصصة للتوفير.
         العملة المستخدمة: ${currency} (تذكر أن الدينار التونسي TND = 1000 مليم).
@@ -1001,7 +1016,7 @@ export const analyzeSpendingHabitsAI = async (
 
   try {
     const response = await ai.models.generateContent({
-      model: MODEL_NAME,
+      model: getActiveModelName(),
       contents: `
 أنت مستشار مالي شخصي ذكي وخبير في تحليل سلوك الإنفاق الفردي والعائلي بالواقع المعيشي التونسي.
 العملة: ${currency} (للدينار التونسي TND استخدم 3 أرقام بعد الفاصلة لأن 1 د.ت = 1000 مليم).
@@ -1258,7 +1273,7 @@ export const generateSmartHealthAIReview = async (payload: {
 
   try {
     const response = await ai.models.generateContent({
-      model: MODEL_NAME,
+      model: getActiveModelName(),
       contents: `
 أنت مستشار مالي شخصي دقيق ومحايد. قدّم قراءة تنفيذية موجزة وعملية لمؤشر الصحة المالية التالي باللغة العربية الواضحة (دون افتراض وجود أطفال أو عائلة ما لم تظهر في الفئات).
 العملة: ${payload.currency}. الفترة: ${payload.monthLabel}.

@@ -10,10 +10,10 @@ export const AI_CHAT_HISTORY_STORAGE_KEY = 'masarifi_ai_chat_messages_v1';
 
 export type AssistantModelPreference =
   | 'auto'
-  | 'gemini-2.5-flash'
-  | 'gemini-2.5-flash-lite'
-  | 'gemini-2.0-flash'
-  | 'gemini-flash-latest';
+  | 'gemini-flash-lite-latest'
+  | 'gemini-3.8-flash'
+  | 'gemini-flash-latest'
+  | 'gemini-2.5-flash';
 
 export interface AssistantModelOption {
   value: AssistantModelPreference;
@@ -28,35 +28,34 @@ export const ASSISTANT_MODEL_OPTIONS: AssistantModelOption[] = [
     description: 'يكتشف النماذج المتاحة لمفتاحك ويبدّل تلقائياً لأسرع نموذج يعمل',
   },
   {
-    value: 'gemini-2.5-flash',
-    label: 'Gemini 2.5 Flash',
-    description: 'دقيق ومتوازن في فهم الدارجة التونسية والأدوات المالية',
+    value: 'gemini-flash-lite-latest',
+    label: 'Gemini Flash Lite Latest',
+    description: 'الأسرع والأكثر استقراراً ومثالي لشبكة الهاتف',
   },
   {
-    value: 'gemini-2.5-flash-lite',
-    label: 'Gemini 2.5 Flash Lite',
-    description: 'فائق السرعة ومثالي للاتصال البطيء على الهاتف',
-  },
-  {
-    value: 'gemini-2.0-flash',
-    label: 'Gemini 2.0 Flash',
-    description: 'سريع وخفيف ومتوافق مع معظم المفاتيح',
+    value: 'gemini-3.8-flash',
+    label: 'Gemini 3.8 Flash',
+    description: 'الجيل الأحدث الموصى به من Google لمهام التحليل والأدوات',
   },
   {
     value: 'gemini-flash-latest',
     label: 'Gemini Flash Latest',
-    description: 'أحدث نسخة Flash من Google',
+    description: 'أحدث نسخة Flash مستقرة من Google',
+  },
+  {
+    value: 'gemini-2.5-flash',
+    label: 'Gemini 2.5 Flash',
+    description: 'بديل متوازن في حال توفره لحسابك',
   },
 ];
 
-// Ordered by reliability, speed on mobile, and tool-calling support
+// Ordered by real availability, speed on mobile, and Google's latest recommendations
 const PREFERRED_MODEL_ORDER: string[] = [
+  'gemini-flash-lite-latest',
+  'gemini-3.8-flash',
+  'gemini-flash-latest',
   'gemini-2.5-flash-lite',
   'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-2.0-flash-lite',
-  'gemini-flash-latest',
-  'gemini-1.5-flash',
 ];
 
 const MODEL_DISCOVERY_TIMEOUT_MS = 10_000;
@@ -66,12 +65,13 @@ const GEMINI_REST_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
 export const getStoredModelPreference = (): AssistantModelPreference => {
   const saved = safeStorage.getItem(AI_MODEL_PREF_STORAGE_KEY);
+  // Migrate retired models automatically to 'auto'
   if (
     saved === 'auto' ||
-    saved === 'gemini-2.5-flash' ||
-    saved === 'gemini-2.5-flash-lite' ||
-    saved === 'gemini-2.0-flash' ||
-    saved === 'gemini-flash-latest'
+    saved === 'gemini-flash-lite-latest' ||
+    saved === 'gemini-3.8-flash' ||
+    saved === 'gemini-flash-latest' ||
+    saved === 'gemini-2.5-flash'
   ) {
     return saved;
   }
@@ -82,12 +82,17 @@ export const setStoredModelPreference = (pref: AssistantModelPreference): void =
   safeStorage.setItem(AI_MODEL_PREF_STORAGE_KEY, pref);
 };
 
+const isRetiredModel = (name: string): boolean =>
+  name.startsWith('gemini-2.0') || name.startsWith('gemini-1.5') || name.startsWith('gemini-1.0');
+
 const getCachedDiscoveredModels = (): string[] => {
   try {
     const raw = safeStorage.getItem(AI_DISCOVERED_MODELS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((m): m is string => typeof m === 'string') : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((m): m is string => typeof m === 'string' && !isRetiredModel(m))
+      : [];
   } catch {
     return [];
   }
@@ -403,7 +408,15 @@ export const discoverAvailableModels = async (
           m.supportedGenerationMethods.includes('generateContent')
       )
       .map((m) => String(m.name).replace(/^models\//, ''))
-      .filter((name) => name.includes('gemini') && !name.includes('embedding') && !name.includes('imagen') && !name.includes('veo') && !name.includes('tts'));
+      .filter(
+        (name) =>
+          name.includes('gemini') &&
+          !isRetiredModel(name) &&
+          !name.includes('embedding') &&
+          !name.includes('imagen') &&
+          !name.includes('veo') &&
+          !name.includes('tts')
+      );
 
     // Prioritize fast flash models suitable for mobile & function calling
     const ranked = [
