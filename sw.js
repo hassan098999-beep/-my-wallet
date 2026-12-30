@@ -1,1 +1,25 @@
-if(!self.define){let s,e={};const n=(n,i)=>(n=new URL(n+".js",i).href,e[n]||new Promise(e=>{if("document"in self){const s=document.createElement("script");s.src=n,s.onload=e,document.head.appendChild(s)}else s=n,importScripts(n),e()}).then(()=>{let s=e[n];if(!s)throw new Error(`Module ${n} didn’t register its module`);return s}));self.define=(i,l)=>{const r=s||("document"in self?document.currentScript.src:"")||location.href;if(e[r])return;let a={};const t=s=>n(s,r),u={module:{uri:r},exports:a,require:t};e[r]=Promise.all(i.map(s=>u[s]||t(s))).then(s=>(l(...s),a))}}define(["./workbox-35e397ac"],function(s){"use strict";self.addEventListener("message",s=>{s.data&&"SKIP_WAITING"===s.data.type&&self.skipWaiting()}),s.precacheAndRoute([{url:"manifest.webmanifest",revision:"56b2313b453e2d28eb91d568adb6008a"},{url:"index.html",revision:"4b6beece30e118ce759cc822c478f64d"},{url:"icon.svg",revision:"e90bb9eaa8596e145082aaaf50c10ddf"},{url:"icon-512.png",revision:"4fd8350d9cede2c8a3c061ec14b0c900"},{url:"icon-192.png",revision:"ada299bd172e01898e4be4fe8188d035"},{url:"404.html",revision:"ccad11f2ee3eb7cf4e342e1e734a6891"},{url:"assets/xlsx-DGuHH-KN.js",revision:null},{url:"assets/workbox-window.prod.es5-BBnX5xw4.js",revision:null},{url:"assets/useWindowSize-D6cEMA4d.js",revision:null},{url:"assets/purify.es-CPrKKeqe.js",revision:null},{url:"assets/jspdf.es.min-Bl123Fuc.js",revision:null},{url:"assets/index.es-DOkcMHZx.js",revision:null},{url:"assets/index-By1iEuj3.js",revision:null},{url:"assets/index-BtQt_AAM.css",revision:null},{url:"assets/html2canvas.esm-B0tyYwQk.js",revision:null},{url:"assets/getRadiusAndStrokeWidthFromDot-CknQMiXR.js",revision:null},{url:"assets/geminiService-C1NJnZKP.js",revision:null},{url:"assets/aiAssistantService-D8sbYBRw.js",revision:null},{url:"assets/TransactionsChart-CmmlGvb_.js",revision:null},{url:"assets/Transactions-NgrTJiBS.js",revision:null},{url:"assets/SplitExpenseModal-yAUCgRvg.js",revision:null},{url:"assets/ShareAdd-pimP2bb6.js",revision:null},{url:"assets/Settings-d7-oDwyN.js",revision:null},{url:"assets/SavingsTrendChart-DINdmyKM.js",revision:null},{url:"assets/Savings-PN-P7nyt.js",revision:null},{url:"assets/ReferenceLine-CKUpbTxa.js",revision:null},{url:"assets/RecurringExpenses-DoYOXzvN.js",revision:null},{url:"assets/QuickTemplatesManager-DKtN7fV3.js",revision:null},{url:"assets/QuickEditAmountModal-DgolXTAG.js",revision:null},{url:"assets/PolarChart-BU3R3VXX.js",revision:null},{url:"assets/PieChart-3A44AUQA.js",revision:null},{url:"assets/MonthlyReport-CMGlL96c.js",revision:null},{url:"assets/Line-CjNDh4fX.js",revision:null},{url:"assets/Income-Cm4iig9Y.js",revision:null},{url:"assets/FinancialHealth-ZCdHvqBr.js",revision:null},{url:"assets/EmptyState-OJwxoQSP.js",revision:null},{url:"assets/EditTransactionModal-BciZXdnK.js",revision:null},{url:"assets/DeleteConfirmModal-D1haXkON.js",revision:null},{url:"assets/DataManager-BGMpLRHD.js",revision:null},{url:"assets/CategorySelect-2j_sOz2W.js",revision:null},{url:"assets/CategoryManager-BS4fm7XV.js",revision:null},{url:"assets/CategoricalChart-HSSLIBNB.js",revision:null},{url:"assets/CartesianChart-BAwlDm27.js",revision:null},{url:"assets/Card-XIN4U66T.js",revision:null},{url:"assets/BulkActionsBar-zc5aHQZC.js",revision:null},{url:"assets/BudgetSetup-1IsgU49w.js",revision:null},{url:"assets/BudgetCategoryCharts-BduKk4vb.js",revision:null},{url:"assets/Budget-Bkjoh_bW.js",revision:null},{url:"assets/BarChart-SU0LcYEP.js",revision:null},{url:"assets/Assistant-Bp3Rki4x.js",revision:null},{url:"assets/AreaChart-CYQV3lx0.js",revision:null},{url:"assets/AppearanceManager-d6K7tFaw.js",revision:null},{url:"assets/Analytics-DhDUFmpC.js",revision:null},{url:"assets/AlertsManager-Og6rDYci.js",revision:null},{url:"assets/AccountManager-BXubhW9G.js",revision:null},{url:"assets/AIManager-CgXJYBUw.js",revision:null},{url:"icon-192.png",revision:"ada299bd172e01898e4be4fe8188d035"},{url:"icon-512.png",revision:"4fd8350d9cede2c8a3c061ec14b0c900"},{url:"icon.svg",revision:"e90bb9eaa8596e145082aaaf50c10ddf"},{url:"manifest.webmanifest",revision:"56b2313b453e2d28eb91d568adb6008a"}],{}),s.cleanupOutdatedCaches(),s.registerRoute(new s.NavigationRoute(s.createHandlerBoundToURL("/-my-wallet/index.html"),{denylist:[/^\/assets\//]})),s.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i,new s.CacheFirst({cacheName:"google-fonts-cache",plugins:[new s.ExpirationPlugin({maxEntries:10,maxAgeSeconds:31536e3}),new s.CacheableResponsePlugin({statuses:[0,200]})]}),"GET"),s.registerRoute(/\.(?:png|jpg|jpeg|svg|gif|ico|webp)$/i,new s.CacheFirst({cacheName:"images-cache",plugins:[new s.ExpirationPlugin({maxEntries:50,maxAgeSeconds:2592e3})]}),"GET")});
+
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+});
+self.addEventListener('activate', (e) => {
+  self.registration.unregister()
+    .then(() => self.clients.matchAll())
+    .then((clients) => {
+      clients.forEach((client) => {
+        if (client instanceof WindowClient)
+          client.navigate(client.url);
+      });
+      return Promise.resolve();
+    })
+    .then(() => {
+      self.caches.keys().then((cacheNames) => {
+        Promise.all(
+          cacheNames.map((cacheName) => {
+            return self.caches.delete(cacheName);
+          }),
+        );
+      })
+    });
+});
+    
