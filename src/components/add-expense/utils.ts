@@ -275,7 +275,8 @@ export const buildFrequentPresets = (
   const buckets = new Map<string, Bucket>();
 
   for (const exp of expenses) {
-    if (exp.isTransfer || !exp.categoryId || exp.amount <= 0) continue;
+    const amt = Number(exp?.amount);
+    if (!exp || exp.isTransfer || !exp.categoryId || !Number.isFinite(amt) || amt <= 0) continue;
     const normNote = normalizeArabic(exp.note || '');
     const normSub = normalizeArabic(exp.subcategoryId || '');
     const key = `${exp.categoryId}|${normSub}|${normNote}`;

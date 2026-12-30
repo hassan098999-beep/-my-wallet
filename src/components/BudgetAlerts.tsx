@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../store/AppContext';
-import { formatCurrency, cn, getBudgetRange, getBudgetMonth, getWeekRange, safeParseISO, hapticFeedback } from '../utils';
+import { formatCurrency, cn, getBudgetRange, getBudgetMonth, getWeekRange, safeParseISO, hapticFeedback, safeStorage } from '../utils';
 import { TriangleAlert, CircleAlert, X, Zap, Clock, BarChart3, ChevronLeft, BellRing, Wallet } from 'lucide-react';
 import { motion, AnimatePresence, PanInfo } from 'motion/react';
 import { DynamicIcon } from './DynamicIcon';
@@ -21,7 +21,7 @@ const DISMISSED_ALERTS_KEY = 'masarifi_dismissed_budget_alerts';
 
 const getDismissedAlertsToday = (): Record<string, string> => {
   try {
-    const raw = localStorage.getItem(DISMISSED_ALERTS_KEY);
+    const raw = safeStorage.getItem(DISMISSED_ALERTS_KEY);
     if (!raw) return {};
     const parsed: Record<string, string> = JSON.parse(raw);
     const todayStr = new Date().toISOString().split('T')[0];
@@ -42,7 +42,7 @@ const saveDismissedAlertToday = (alertId: string) => {
     const current = getDismissedAlertsToday();
     const todayStr = new Date().toISOString().split('T')[0];
     current[alertId] = todayStr;
-    localStorage.setItem(DISMISSED_ALERTS_KEY, JSON.stringify(current));
+    safeStorage.setItem(DISMISSED_ALERTS_KEY, JSON.stringify(current));
   } catch (err) {
     console.warn('Failed to save dismissed alert:', err);
   }
@@ -98,7 +98,7 @@ export const BudgetAlerts = () => {
           const d = safeParseISO(e.date);
           return !e.isTransfer && d >= rangeStart && d <= rangeEnd;
         })
-        .reduce((sum, e) => sum + e.amount, 0),
+        .reduce((sum, e) => sum + (Number(e.amount) || 0), 0),
     [expenses, rangeStart, rangeEnd]
   );
 
@@ -109,7 +109,7 @@ export const BudgetAlerts = () => {
           const d = safeParseISO(e.date);
           return !e.isTransfer && d >= weekStart && d <= weekEnd;
         })
-        .reduce((sum, e) => sum + e.amount, 0),
+        .reduce((sum, e) => sum + (Number(e.amount) || 0), 0),
     [expenses, weekStart, weekEnd]
   );
 
@@ -204,7 +204,6 @@ export const BudgetAlerts = () => {
         {isExceeded && (
           <motion.div
             key="global-budget-exceeded"
-            layout
             drag="x"
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.7}
@@ -274,7 +273,6 @@ export const BudgetAlerts = () => {
         {isNearLimit && (
           <motion.div
             key="global-budget-near-limit"
-            layout
             drag="x"
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.7}
@@ -349,7 +347,6 @@ export const BudgetAlerts = () => {
           return (
             <motion.div
               key={`cat-threshold-${alert.id}`}
-              layout
               drag="x"
               dragConstraints={{ left: 0, right: 0 }}
               dragElastic={0.7}
@@ -467,7 +464,6 @@ export const BudgetAlerts = () => {
           return (
             <motion.div
               key={pace.categoryId}
-              layout
               drag="x"
               dragConstraints={{ left: 0, right: 0 }}
               dragElastic={0.7}
@@ -538,7 +534,6 @@ export const BudgetAlerts = () => {
         {budgetNotifications.map((notification) => (
           <motion.div
             key={notification.id}
-            layout
             drag="x"
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.7}

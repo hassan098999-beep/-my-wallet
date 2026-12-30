@@ -1,18 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ResponsiveContainer,
-  PieChart as RechartsPieChart,
-  Pie,
-  Cell,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from 'recharts';
-import {
   PieChart,
   BarChart3,
   ChevronLeft,
@@ -20,16 +8,20 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import {
-  CategoryBreakdownItem,
-  formatCompactAxis,
-} from '../../utils/monthlyAnalytics';
+import { CategoryBreakdownItem } from '../../utils/monthlyAnalytics';
 import { DynamicIcon } from '../DynamicIcon';
 import { cn, formatCurrency, hapticFeedback } from '../../utils';
 
 const OTHERS_SLICE_ID = '__others__';
 const MASK = '••••';
 const MAX_VISIBLE_SLICES = 6;
+
+// Pure SVG donut geometry (zero ResizeObserver / Recharts overhead on Home)
+const DONUT_SIZE = 200;
+const DONUT_CENTER = DONUT_SIZE / 2;
+const DONUT_RADIUS = 74;
+const DONUT_STROKE = 26;
+const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
 
 type ChartMode = 'donut' | 'bar';
 
@@ -57,71 +49,8 @@ interface DashboardCategoryChartProps {
   onAddExpense: () => void;
 }
 
-interface CustomTooltipProps {
-  active?: boolean;
-  payload?: Array<{ payload?: ChartSlice }>;
-  currency: string;
-  hideBalances: boolean;
-}
-
-const CategoryChartTooltip: React.FC<CustomTooltipProps> = ({
-  active,
-  payload,
-  currency,
-  hideBalances,
-}) => {
-  if (!active || !payload || payload.length === 0) return null;
-  const slice = payload[0]?.payload;
-  if (!slice) return null;
-
-  const hasCap = !slice.isOthers && slice.budgetLimit > 0;
-  const capPct = hasCap ? Math.round((slice.value / slice.budgetLimit) * 100) : 0;
-
-  return (
-    <div
-      dir="rtl"
-      className="font-tajawal rounded-2xl bg-slate-900/95 dark:bg-slate-950/95 text-white border border-slate-700/80 shadow-xl px-3.5 py-2.5 text-right min-w-[170px] space-y-1.5"
-    >
-      <div className="flex items-center gap-2">
-        <span
-          className="w-2.5 h-2.5 rounded-full shrink-0"
-          style={{ backgroundColor: slice.color }}
-        />
-        <span className="text-xs font-extrabold truncate">{slice.name}</span>
-      </div>
-
-      <div className="flex items-baseline justify-between gap-4">
-        <span className="text-sm font-black font-mono tabular-nums" dir="ltr">
-          {hideBalances ? MASK : formatCurrency(slice.value, currency)}
-        </span>
-        <span className="text-[11px] font-extrabold font-mono tabular-nums text-emerald-300" dir="ltr">
-          {Math.round(slice.percent)}%
-        </span>
-      </div>
-
-      <div className="flex items-center justify-between gap-3 text-[10px] font-semibold text-slate-300 pt-1 border-t border-white/10">
-        <span>{slice.count} {slice.count === 1 ? 'عملية' : 'عمليات'}</span>
-        {hasCap && (
-          <span
-            className={cn(
-              'font-bold',
-              slice.value > slice.budgetLimit
-                ? 'text-rose-300'
-                : capPct >= 80
-                ? 'text-amber-300'
-                : 'text-emerald-300'
-            )}
-          >
-            {capPct}% من السقف
-          </span>
-        )}
-      </div>
-    </div>
-  );
-};
-
 function truncateLabel(text: string, maxLen = 13): string {
-  const clean = text.trim();
+  const clean = (text || '').trim();
   return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}…` : clean;
 }
 
@@ -140,29 +69,35 @@ export const DashboardCategoryChart: React.FC<DashboardCategoryChartProps> = ({
 
   const fmt = (value: number) => (hideBalances ? MASK : formatCurrency(value, currency));
 
+  const safeTotal = Number.isFinite(totalConsumption) && totalConsumption > 0 ? totalConsumption : 0;
+
   const chartData = useMemo<ChartSlice[]>(() => {
-    if (items.length === 0) return [];
-    const shouldGroup = items.length > MAX_VISIBLE_SLICES + 1;
-    const head = shouldGroup ? items.slice(0, MAX_VISIBLE_SLICES) : items;
-    const tail = shouldGroup ? items.slice(MAX_VISIBLE_SLICES) : [];
+    const validItems = (items || []).filter(
+      (item) => item && Number.isFinite(Number(item.value)) && Number(item.value) > 0
+    );
+    if (validItems.length === 0) return [];
+
+    const shouldGroup = validItems.length > MAX_VISIBLE_SLICES + 1;
+    const head = shouldGroup ? validItems.slice(0, MAX_VISIBLE_SLICES) : validItems;
+    const tail = shouldGroup ? validItems.slice(MAX_VISIBLE_SLICES) : [];
 
     const mapped: ChartSlice[] = head.map((item) => ({
       id: item.id,
-      name: item.name,
-      shortName: truncateLabel(item.name, 14),
-      value: item.value,
-      count: item.count,
-      color: item.color,
-      icon: item.icon,
-      percent: item.percent,
-      budgetLimit: item.budgetLimit,
+      name: item.name || 'غير مصنّف',
+      shortName: truncateLabel(item.name || 'غير مصنّف', 14),
+      value: Number(item.value) || 0,
+      count: Number(item.count) || 0,
+      color: item.color || '#10b981',
+      icon: item.icon || 'Tag',
+      percent: Number.isFinite(item.percent) ? item.percent : 0,
+      budgetLimit: Number(item.budgetLimit) || 0,
     }));
 
     if (tail.length > 0) {
-      const othersValue = tail.reduce((sum, it) => sum + it.value, 0);
-      const othersCount = tail.reduce((sum, it) => sum + it.count, 0);
-      const othersPercent =
-        totalConsumption > 0 ? Math.round((othersValue / totalConsumption) * 1000) / 10 : 0;
+      const othersValue = tail.reduce((sum, it) => sum + (Number(it.value) || 0), 0);
+      const othersCount = tail.reduce((sum, it) => sum + (Number(it.count) || 0), 0);
+      const denom = safeTotal > 0 ? safeTotal : mapped.reduce((s, x) => s + x.value, 0) + othersValue;
+      const othersPercent = denom > 0 ? Math.round((othersValue / denom) * 1000) / 10 : 0;
       mapped.push({
         id: OTHERS_SLICE_ID,
         name: `فئات أخرى (${tail.length})`,
@@ -178,10 +113,35 @@ export const DashboardCategoryChart: React.FC<DashboardCategoryChartProps> = ({
     }
 
     return mapped;
-  }, [items, totalConsumption]);
+  }, [items, safeTotal]);
+
+  const donutSegments = useMemo(() => {
+    const sumValue = chartData.reduce((acc, s) => acc + s.value, 0);
+    if (sumValue <= 0) return [];
+    const hasMultiple = chartData.length > 1;
+    const gapPx = hasMultiple ? 3.5 : 0;
+    let cumulative = 0;
+
+    return chartData.map((slice) => {
+      const rawLen = (slice.value / sumValue) * DONUT_CIRCUMFERENCE;
+      const dashLen = hasMultiple ? Math.max(2, rawLen - gapPx) : DONUT_CIRCUMFERENCE;
+      const offset = -cumulative;
+      cumulative += rawLen;
+      return {
+        slice,
+        dashLen,
+        offset,
+      };
+    });
+  }, [chartData]);
+
+  const maxSliceValue = useMemo(
+    () => chartData.reduce((max, s) => Math.max(max, s.value), 0),
+    [chartData]
+  );
 
   const totalTxCount = useMemo(
-    () => items.reduce((sum, item) => sum + item.count, 0),
+    () => (items || []).reduce((sum, item) => sum + (Number(item?.count) || 0), 0),
     [items]
   );
 
@@ -196,8 +156,6 @@ export const DashboardCategoryChart: React.FC<DashboardCategoryChartProps> = ({
     hapticFeedback('light');
     onSelectCategory(selectedCategoryId === slice.id ? null : slice.id);
   };
-
-  const barChartHeight = Math.min(300, Math.max(210, chartData.length * 40));
 
   return (
     <section
@@ -227,14 +185,14 @@ export const DashboardCategoryChart: React.FC<DashboardCategoryChartProps> = ({
             )}
           </div>
           <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-            {items.length > 0
+            {chartData.length > 0
               ? `دورة ${cycleLabel} • ${items.length} ${items.length === 1 ? 'فئة' : 'فئات'} • ${totalTxCount} ${totalTxCount === 1 ? 'عملية' : 'عمليات'}`
               : `دورة ${cycleLabel}`}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          {items.length > 0 && (
+          {chartData.length > 0 && (
             <div
               role="group"
               aria-label="نوع الرسم البياني"
@@ -323,67 +281,56 @@ export const DashboardCategoryChart: React.FC<DashboardCategoryChartProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-          {/* Interactive Recharts Canvas */}
+          {/* Interactive Lightweight SVG Chart (no ResizeObserver loops on mobile WebView) */}
           <div className="lg:col-span-5">
             {chartMode === 'donut' ? (
               <div
-                className="relative h-56 sm:h-60 w-full flex items-center justify-center"
-                dir="ltr"
+                className="relative mx-auto w-56 h-56 sm:w-60 sm:h-60 flex items-center justify-center"
                 onMouseLeave={() => setHoveredId(null)}
               >
-                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                  <RechartsPieChart>
-                    <Pie
-                      data={chartData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius="62%"
-                      outerRadius="88%"
-                      paddingAngle={chartData.length > 1 ? 3 : 0}
-                      cornerRadius={6}
-                      dataKey="value"
-                      nameKey="name"
-                      stroke="none"
-                      isAnimationActive
-                      animationDuration={450}
-                      onMouseEnter={(_, idx) => {
-                        const target = chartData[idx];
-                        if (target) setHoveredId(target.id);
-                      }}
-                      onMouseLeave={() => setHoveredId(null)}
-                      onClick={(_, idx) => {
-                        const target = chartData[idx];
-                        if (target) handleSliceClick(target);
-                      }}
-                    >
-                      {chartData.map((entry) => {
-                        const isDimmed = activeId !== null && activeId !== entry.id;
-                        const isSelected = selectedCategoryId === entry.id;
-                        return (
-                          <Cell
-                            key={entry.id}
-                            fill={entry.color}
-                            fillOpacity={isDimmed ? 0.28 : 1}
-                            stroke={isSelected ? entry.color : 'none'}
-                            strokeWidth={isSelected ? 4 : 0}
-                            className={cn(
-                              'transition-opacity duration-150 outline-none',
-                              entry.isOthers ? 'cursor-default' : 'cursor-pointer'
-                            )}
-                          />
-                        );
-                      })}
-                    </Pie>
-                    <Tooltip
-                      content={
-                        <CategoryChartTooltip
-                          currency={currency}
-                          hideBalances={hideBalances}
-                        />
-                      }
-                    />
-                  </RechartsPieChart>
-                </ResponsiveContainer>
+                <svg
+                  viewBox={`0 0 ${DONUT_SIZE} ${DONUT_SIZE}`}
+                  className="w-full h-full -rotate-90 overflow-visible"
+                  role="img"
+                  aria-label="مخطط دائري لتوزيع المصاريف"
+                >
+                  <circle
+                    cx={DONUT_CENTER}
+                    cy={DONUT_CENTER}
+                    r={DONUT_RADIUS}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={DONUT_STROKE}
+                    className="text-slate-100 dark:text-slate-800"
+                  />
+                  {donutSegments.map(({ slice, dashLen, offset }) => {
+                    const isDimmed = activeId !== null && activeId !== slice.id;
+                    const isSelected = selectedCategoryId === slice.id;
+                    const isActive = activeId === slice.id;
+                    return (
+                      <circle
+                        key={slice.id}
+                        cx={DONUT_CENTER}
+                        cy={DONUT_CENTER}
+                        r={DONUT_RADIUS}
+                        fill="none"
+                        stroke={slice.color}
+                        strokeWidth={isSelected || isActive ? DONUT_STROKE + 4 : DONUT_STROKE}
+                        strokeDasharray={`${dashLen} ${DONUT_CIRCUMFERENCE}`}
+                        strokeDashoffset={offset}
+                        strokeLinecap="butt"
+                        opacity={isDimmed ? 0.28 : 1}
+                        className={cn(
+                          'transition-opacity duration-150',
+                          slice.isOthers ? 'cursor-default' : 'cursor-pointer'
+                        )}
+                        onMouseEnter={() => setHoveredId(slice.id)}
+                        onMouseLeave={() => setHoveredId(null)}
+                        onClick={() => handleSliceClick(slice)}
+                      />
+                    );
+                  })}
+                </svg>
 
                 {/* Dynamic Center Readout */}
                 <div
@@ -397,7 +344,7 @@ export const DashboardCategoryChart: React.FC<DashboardCategoryChartProps> = ({
                     className="text-base sm:text-lg font-black font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 truncate max-w-full"
                     dir="ltr"
                   >
-                    {fmt(activeSlice ? activeSlice.value : totalConsumption)}
+                    {fmt(activeSlice ? activeSlice.value : safeTotal)}
                   </span>
                   <span className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">
                     {activeSlice
@@ -408,79 +355,55 @@ export const DashboardCategoryChart: React.FC<DashboardCategoryChartProps> = ({
               </div>
             ) : (
               <div
-                className="w-full"
-                style={{ height: barChartHeight }}
-                dir="ltr"
+                className="w-full space-y-2.5 py-1"
+                dir="rtl"
                 onMouseLeave={() => setHoveredId(null)}
               >
-                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                  <BarChart
-                    data={chartData}
-                    layout="vertical"
-                    margin={{ top: 4, right: 14, left: 4, bottom: 4 }}
-                    barCategoryGap="22%"
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      horizontal={false}
-                      stroke="rgba(148, 163, 184, 0.2)"
-                    />
-                    <XAxis
-                      type="number"
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 10, fill: '#94a3b8' }}
-                      tickFormatter={(v) => (hideBalances ? '••' : formatCompactAxis(Number(v)))}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="shortName"
-                      width={86}
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 11, fontWeight: 700, fill: '#64748b' }}
-                    />
-                    <Tooltip
-                      cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
-                      content={
-                        <CategoryChartTooltip
-                          currency={currency}
-                          hideBalances={hideBalances}
-                        />
-                      }
-                    />
-                    <Bar
-                      dataKey="value"
-                      radius={[0, 8, 8, 0]}
-                      maxBarSize={22}
-                      animationDuration={400}
-                      onMouseEnter={(_, idx) => {
-                        const target = chartData[idx];
-                        if (target) setHoveredId(target.id);
-                      }}
+                {chartData.map((slice) => {
+                  const isDimmed = activeId !== null && activeId !== slice.id;
+                  const isSelected = selectedCategoryId === slice.id;
+                  const widthPct =
+                    maxSliceValue > 0 ? Math.max(4, Math.round((slice.value / maxSliceValue) * 100)) : 0;
+                  return (
+                    <button
+                      key={slice.id}
+                      type="button"
+                      disabled={slice.isOthers}
+                      onMouseEnter={() => setHoveredId(slice.id)}
                       onMouseLeave={() => setHoveredId(null)}
-                      onClick={(_, idx) => {
-                        const target = chartData[idx];
-                        if (target) handleSliceClick(target);
-                      }}
+                      onFocus={() => setHoveredId(slice.id)}
+                      onBlur={() => setHoveredId(null)}
+                      onClick={() => handleSliceClick(slice)}
+                      aria-pressed={isSelected}
+                      className={cn(
+                        'w-full text-right space-y-1 transition-opacity duration-150',
+                        slice.isOthers ? 'cursor-default' : 'cursor-pointer',
+                        isDimmed && 'opacity-40'
+                      )}
                     >
-                      {chartData.map((entry) => {
-                        const isDimmed = activeId !== null && activeId !== entry.id;
-                        return (
-                          <Cell
-                            key={entry.id}
-                            fill={entry.color}
-                            fillOpacity={isDimmed ? 0.3 : 1}
-                            className={cn(
-                              'transition-opacity duration-150',
-                              entry.isOthers ? 'cursor-default' : 'cursor-pointer'
-                            )}
-                          />
-                        );
-                      })}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-extrabold text-slate-700 dark:text-slate-200 truncate">
+                          {slice.shortName}
+                        </span>
+                        <span className="font-mono tabular-nums font-bold text-slate-600 dark:text-slate-300 shrink-0" dir="ltr">
+                          {fmt(slice.value)} ({Math.round(slice.percent)}%)
+                        </span>
+                      </div>
+                      <div className="h-3.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className={cn(
+                            'h-full rounded-full transition-all duration-300',
+                            isSelected && 'ring-2 ring-emerald-500/50'
+                          )}
+                          style={{
+                            width: `${widthPct}%`,
+                            backgroundColor: slice.color,
+                          }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>

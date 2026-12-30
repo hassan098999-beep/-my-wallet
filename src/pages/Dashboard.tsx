@@ -43,6 +43,7 @@ import {
   MarketBasketSnapshot,
 } from '../components/dashboard/DashboardActivityGrid';
 import EmergencyFundCard from '../components/savings/EmergencyFundCard';
+import { WidgetErrorBoundary } from '../components/ErrorBoundary';
 
 const HIDE_BALANCES_KEY = 'masarifi_hide_balances';
 
@@ -343,14 +344,16 @@ const Dashboard: React.FC = () => {
 
   // Compact market basket snapshot (only shown when explicit basket category has spend or cap)
   const marketBasket = useMemo<MarketBasketSnapshot | null>(() => {
-    const basketCat = categories.find(
-      (c) =>
-        c.name.includes('القفة') ||
-        c.name.includes('السوق') ||
-        c.name.includes('خضار') ||
-        c.name.includes('بقالة') ||
-        c.name.includes('غذاء')
-    );
+    const basketCat = categories.find((c) => {
+      const n = typeof c?.name === 'string' ? c.name : '';
+      return (
+        n.includes('القفة') ||
+        n.includes('السوق') ||
+        n.includes('خضار') ||
+        n.includes('بقالة') ||
+        n.includes('غذاء')
+      );
+    });
     if (!basketCat) return null;
     const limit = Number(currentBudget?.categoryBudgets?.[basketCat.id]) || 0;
     const spent =
@@ -362,12 +365,14 @@ const Dashboard: React.FC = () => {
   // Physical piggy bank goal reference for the indicator card
   const physicalGoal = useMemo(
     () =>
-      (goals || []).find(
-        (g) =>
-          g.isPhysicalPiggyBank === true ||
-          g.name.includes('حصالة الواقع') ||
-          g.name.includes('الحصالة الفعلية')
-      ),
+      (goals || []).find((g) => {
+        const n = typeof g?.name === 'string' ? g.name : '';
+        return (
+          g?.isPhysicalPiggyBank === true ||
+          n.includes('حصالة الواقع') ||
+          n.includes('الحصالة الفعلية')
+        );
+      }),
     [goals]
   );
 
@@ -423,8 +428,12 @@ const Dashboard: React.FC = () => {
       />
 
       {/* Contextual Alerts (render nothing when inactive) */}
-      <BudgetAlerts />
-      <UpcomingCommitmentsBanner />
+      <WidgetErrorBoundary label="التنبيهات">
+        <BudgetAlerts />
+      </WidgetErrorBoundary>
+      <WidgetErrorBoundary label="الالتزامات القادمة">
+        <UpcomingCommitmentsBanner />
+      </WidgetErrorBoundary>
 
       {/* Main Daily Overview */}
       <div className="space-y-4 sm:space-y-5">
@@ -450,7 +459,9 @@ const Dashboard: React.FC = () => {
           onApplyTemplate={handleApplyQuickTemplate}
         />
 
-        <OneTapExpensePanel hideBalances={hideBalances} />
+        <WidgetErrorBoundary label="اللوحة المصغرة">
+          <OneTapExpensePanel hideBalances={hideBalances} />
+        </WidgetErrorBoundary>
 
         <DashboardOverviewHero
           totalNetWorth={totalNetWorth}
@@ -504,8 +515,11 @@ const Dashboard: React.FC = () => {
           }}
         />
 
-        <EmergencyFundCard compact hideBalances={hideBalances} />
+        <WidgetErrorBoundary label="صندوق الطوارئ">
+          <EmergencyFundCard compact hideBalances={hideBalances} />
+        </WidgetErrorBoundary>
 
+        <WidgetErrorBoundary label="توزيع المصاريف حسب الفئات">
           <DashboardCategoryChart
             items={categoryBreakdown.items}
             totalConsumption={totalMonthlyExpense}
@@ -516,7 +530,9 @@ const Dashboard: React.FC = () => {
             onSelectCategory={setSelectedCategoryId}
             onAddExpense={handleOpenAddExpense}
           />
+        </WidgetErrorBoundary>
 
+        <WidgetErrorBoundary label="آخر العمليات وتوازن الإنفاق">
           <DashboardActivityGrid
             expenses={expenses}
             income={income}
@@ -534,6 +550,7 @@ const Dashboard: React.FC = () => {
             onEditExpense={handleEditExpense}
             onAddExpense={handleOpenAddExpense}
           />
+        </WidgetErrorBoundary>
       </div>
 
       {/* Export Report Modal */}

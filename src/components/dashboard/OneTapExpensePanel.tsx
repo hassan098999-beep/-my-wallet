@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   ChevronDown,
@@ -415,41 +414,32 @@ export const OneTapExpensePanel: React.FC<OneTapExpensePanelProps> = React.memo(
           </div>
         </div>
 
-        <AnimatePresence initial={false}>
-          {isExpanded && (
-            <motion.div
-              key="onetap-body"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
-            >
-              <div className="p-3.5 sm:p-4 space-y-3">
-                {/* 1-Tap Presets Grid (Pinned + Frequent Real Expenses) */}
-                {oneTapPresets.all.length > 0 ? (
-                  <div className="space-y-2">
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                      {oneTapPresets.all.map((tpl) => {
-                        const cat = categoryMap.get(tpl.categoryId);
-                        const color = cat?.color || '#10b981';
-                        const isSaving = savingId === tpl.id;
-                        const isSaved = justSavedId === tpl.id;
+        {isExpanded && (
+          <div className="border-t border-slate-100 dark:border-slate-800">
+            <div className="p-3.5 sm:p-4 space-y-3">
+              {/* 1-Tap Presets Grid (Pinned + Frequent Real Expenses) */}
+              {oneTapPresets.all.length > 0 ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                    {oneTapPresets.all.map((tpl) => {
+                      const cat = categoryMap.get(tpl.categoryId);
+                      const color = cat?.color || '#10b981';
+                      const isSaving = savingId === tpl.id;
+                      const isSaved = justSavedId === tpl.id;
 
-                        return (
-                          <motion.button
-                            key={tpl.id}
-                            type="button"
-                            whileTap={{ scale: 0.96 }}
-                            disabled={Boolean(savingId)}
-                            onClick={() => handleOneTapPreset(tpl)}
-                            className={cn(
-                              'group relative flex items-center gap-2 p-2.5 rounded-2xl border text-right transition-all cursor-pointer disabled:opacity-60',
-                              isSaved
-                                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-600'
-                                : 'bg-slate-50/70 dark:bg-slate-800/60 border-slate-200/70 dark:border-slate-700/70 hover:border-amber-300 dark:hover:border-amber-600/60 hover:bg-white dark:hover:bg-slate-800'
-                            )}
-                          >
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          disabled={Boolean(savingId)}
+                          onClick={() => handleOneTapPreset(tpl)}
+                          className={cn(
+                            'group relative flex items-center gap-2 p-2.5 rounded-2xl border text-right transition-all active:scale-[0.96] cursor-pointer disabled:opacity-60',
+                            isSaved
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-600'
+                              : 'bg-slate-50/70 dark:bg-slate-800/60 border-slate-200/70 dark:border-slate-700/70 hover:border-amber-300 dark:hover:border-amber-600/60 hover:bg-white dark:hover:bg-slate-800'
+                          )}
+                        >
                             <span
                               className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105"
                               style={{
@@ -490,9 +480,9 @@ export const OneTapExpensePanel: React.FC<OneTapExpensePanelProps> = React.memo(
                                   : formatCurrency(tpl.amount, currency)}
                               </span>
                             </div>
-                          </motion.button>
-                        );
-                      })}
+                        </button>
+                      );
+                    })}
                     </div>
                     {oneTapPresets.pinned.length === 0 && oneTapPresets.frequent.length > 0 && (
                       <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium flex items-center gap-1">
@@ -703,10 +693,9 @@ export const OneTapExpensePanel: React.FC<OneTapExpensePanelProps> = React.memo(
                     </form>
                   )}
                 </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            </div>
+          </div>
+        )}
       </section>
     );
   }

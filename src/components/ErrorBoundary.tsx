@@ -116,4 +116,76 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 }
 
+interface WidgetErrorBoundaryProps {
+  label?: string;
+  children: ReactNode;
+}
+
+interface WidgetErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string;
+}
+
+export class WidgetErrorBoundary extends Component<
+  WidgetErrorBoundaryProps,
+  WidgetErrorBoundaryState
+> {
+  public state: WidgetErrorBoundaryState = {
+    hasError: false,
+    errorMessage: '',
+  };
+
+  public static getDerivedStateFromError(error: Error): WidgetErrorBoundaryState {
+    return {
+      hasError: true,
+      errorMessage: error?.message || 'خطأ غير معروف',
+    };
+  }
+
+  public componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
+    console.error(`WidgetErrorBoundary (${this.props.label || 'widget'}):`, error, errorInfo);
+  }
+
+  private handleRetry = (): void => {
+    this.setState({ hasError: false, errorMessage: '' });
+  };
+
+  public render(): ReactNode {
+    if (!this.state.hasError) {
+      return this.props.children;
+    }
+
+    return (
+      <div
+        dir="rtl"
+        className="rounded-3xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 p-4 flex flex-wrap items-center justify-between gap-3 font-tajawal text-right"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+            <AlertTriangle size={18} />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-black text-slate-900 dark:text-white">
+              {this.props.label
+                ? `تعذر عرض قسم "${this.props.label}" مؤقتاً`
+                : 'تعذر عرض هذا القسم مؤقتاً'}
+            </p>
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+              {this.state.errorMessage}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={this.handleRetry}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-[11px] font-extrabold cursor-pointer shrink-0"
+        >
+          <RotateCcw size={13} />
+          <span>إعادة المحاولة</span>
+        </button>
+      </div>
+    );
+  }
+}
+
 export default ErrorBoundary;

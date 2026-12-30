@@ -10,15 +10,20 @@ interface IconProps extends Omit<LucideIcons.LucideProps, 'ref'> {
 
 const iconCache = new Map<string, React.ComponentType<Omit<LucideIcons.LucideProps, 'ref'>>>();
 
+const isValidComponent = (
+  candidate: unknown
+): candidate is React.ComponentType<Omit<LucideIcons.LucideProps, 'ref'>> =>
+  typeof candidate === 'function' ||
+  (typeof candidate === 'object' && candidate !== null && '$$typeof' in candidate);
+
 const getResolvedIcon = (name: string) => {
-  const cached = iconCache.get(name);
+  const safeKey = typeof name === 'string' && name ? name : 'Circle';
+  const cached = iconCache.get(safeKey);
   if (cached) return cached;
-  const resolved = resolveIconName(name);
-  const Icon =
-    ((LucideIcons as Record<string, unknown>)[resolved] as
-      | React.ComponentType<Omit<LucideIcons.LucideProps, 'ref'>>
-      | undefined) || LucideIcons.Circle;
-  iconCache.set(name, Icon);
+  const resolved = resolveIconName(safeKey);
+  const candidate = (LucideIcons as Record<string, unknown>)[resolved];
+  const Icon = isValidComponent(candidate) ? candidate : LucideIcons.Circle;
+  iconCache.set(safeKey, Icon);
   return Icon;
 };
 
