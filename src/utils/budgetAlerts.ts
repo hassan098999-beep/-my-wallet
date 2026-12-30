@@ -142,8 +142,14 @@ function readTimestampMap(key: string): Record<string, number> {
   }
 }
 
-function writeTimestampMap(key: string, map: Record<string, number>): void {
-  safeStorage.setItem(key, JSON.stringify(map));
+function writeTimestampMap(key: string, map: Record<string, number>): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return false;
+    window.localStorage.setItem(key, JSON.stringify(map));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function getDismissedCategoryAlerts(): Record<string, number> {
@@ -153,8 +159,8 @@ export function getDismissedCategoryAlerts(): Record<string, number> {
 export function dismissCategoryAlert(alertId: string): void {
   const current = readTimestampMap(DISMISSED_KEY);
   current[alertId] = Date.now();
-  writeTimestampMap(DISMISSED_KEY, current);
-  if (typeof window !== 'undefined') {
+  const saved = writeTimestampMap(DISMISSED_KEY, current);
+  if (saved && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(DISMISSED_EVENT));
   }
 }
@@ -440,8 +446,8 @@ export function syncAndDetectNewAlerts(
     }
   }
   if (dismissedChanged) {
-    writeTimestampMap(DISMISSED_KEY, nextDismissed);
-    if (typeof window !== 'undefined') {
+    const saved = writeTimestampMap(DISMISSED_KEY, nextDismissed);
+    if (saved && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(DISMISSED_EVENT));
     }
   }
@@ -494,8 +500,6 @@ export function sendBrowserBudgetNotification(
       notification.close();
     };
   } catch {
-    navigator.serviceWorker?.ready
-      .then((registration) => registration.showNotification(alert.title, options))
-      .catch(() => {});
+    // Skip serviceWorker.ready fallback since legacy SWs are being unregistered
   }
 }

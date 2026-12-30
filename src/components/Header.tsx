@@ -3,7 +3,6 @@ import { Settings2, RefreshCcw, LogOut, LogIn, UserCircle, Moon, Sun, SlidersHor
 import { NavLink, useLocation } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
 import { OfflineSyncIndicator } from './OfflineSyncIndicator';
-import { motion, AnimatePresence } from 'motion/react';
 import { cn, hapticFeedback } from '../utils';
 import { useAppContext } from '../store/AppContext';
 
@@ -125,15 +124,10 @@ const Header = () => {
             <Settings2 size={17} className={cn("transition-transform duration-300", isDropdownOpen && "rotate-90 text-emerald-600 dark:text-emerald-400")} />
           </button>
 
-          <AnimatePresence>
-            {isDropdownOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: 8, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 8, scale: 0.96 }}
-                transition={{ duration: 0.15, ease: "easeOut" }}
-                className="absolute left-0 mt-2.5 w-68 bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-slate-900/10 dark:shadow-black/40 border border-slate-200/80 dark:border-slate-800/80 overflow-hidden z-50"
-              >
+          {isDropdownOpen && (
+            <div
+              className="absolute left-0 mt-2.5 w-68 bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-slate-900/10 dark:shadow-black/40 border border-slate-200/80 dark:border-slate-800/80 overflow-hidden z-50"
+            >
                 <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-sm shrink-0">
@@ -204,9 +198,8 @@ const Header = () => {
                     </button>
                   )}
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+            </div>
+          )}
         </div>
       </div>
     </header>

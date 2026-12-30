@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { AlertTriangle, Zap, CheckCircle2, Wallet, Loader2 } from 'lucide-react';
 import { parseISO, isValid, format, differenceInCalendarDays } from 'date-fns';
 import { ar } from 'date-fns/locale';
@@ -180,19 +179,15 @@ export const UpcomingCommitmentsBanner: React.FC = () => {
       </div>
 
       {/* Optional account override modal */}
-      <AnimatePresence>
-        {payingExpenseId && (
+      {payingExpenseId && (
+        <div
+          onClick={() => !isOneTapPaying && setPayingExpenseId(null)}
+          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/60"
+        >
           <div
-            onClick={() => !isOneTapPaying && setPayingExpenseId(null)}
-            className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4"
           >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4"
-            >
               <h3 className="text-sm font-black text-slate-900 dark:text-white">
                 خصم الفاتورة من أي حساب؟
               </h3>
@@ -244,10 +239,9 @@ export const UpcomingCommitmentsBanner: React.FC = () => {
                   <span>تأكيد الخصم والدفع</span>
                 </button>
               </div>
-            </motion.div>
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -346,15 +345,11 @@ export const EmergencyFundCard: React.FC<EmergencyFundCardProps> = ({
           )}
         </div>
 
-        <AnimatePresence initial={false}>
-          {setupOpen && (
-            <motion.form
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              onSubmit={handleCreateFund}
-              className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3 overflow-hidden"
-            >
+        {setupOpen && (
+          <form
+            onSubmit={handleCreateFund}
+            className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3 overflow-hidden"
+          >
               {/* Smart suggestion chips */}
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 ml-1">
@@ -444,9 +439,8 @@ export const EmergencyFundCard: React.FC<EmergencyFundCardProps> = ({
                   )}
                 </div>
               </div>
-            </motion.form>
-          )}
-        </AnimatePresence>
+          </form>
+        )}
       </section>
     );
   }
@@ -582,11 +576,9 @@ export const EmergencyFundCard: React.FC<EmergencyFundCardProps> = ({
         </div>
 
         <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-          <motion.div
-            initial={{ width: 0 }}
-            animate={{ width: `${pct}%` }}
-            transition={{ duration: 0.45 }}
-            className={cn('h-full rounded-full', barColor)}
+          <div
+            style={{ width: `${pct}%` }}
+            className={cn('h-full rounded-full transition-all duration-300', barColor)}
           />
         </div>
       </div>
@@ -625,19 +617,15 @@ export const EmergencyFundCard: React.FC<EmergencyFundCardProps> = ({
       </div>
 
       {/* Expandable Drawers */}
-      <AnimatePresence initial={false}>
-        {activeDrawer === 'deposit' && (
-          <motion.form
-            key="deposit"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              applyDeposit(parseFloat(amountInput), noteInput);
-            }}
-            className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5 overflow-hidden"
-          >
+      {activeDrawer === 'deposit' && (
+        <form
+          key="deposit"
+          onSubmit={(e) => {
+            e.preventDefault();
+            applyDeposit(parseFloat(amountInput), noteInput);
+          }}
+          className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5 overflow-hidden"
+        >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input
                 type="number"
@@ -713,18 +701,15 @@ export const EmergencyFundCard: React.FC<EmergencyFundCardProps> = ({
                 </button>
               </div>
             </div>
-          </motion.form>
-        )}
+        </form>
+      )}
 
-        {activeDrawer === 'withdraw' && (
-          <motion.form
-            key="withdraw"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            onSubmit={applyWithdraw}
-            className="mt-4 pt-4 border-t border-rose-100 dark:border-rose-900/40 space-y-2.5 overflow-hidden"
-          >
+      {activeDrawer === 'withdraw' && (
+        <form
+          key="withdraw"
+          onSubmit={applyWithdraw}
+          className="mt-4 pt-4 border-t border-rose-100 dark:border-rose-900/40 space-y-2.5 overflow-hidden"
+        >
             <p className="text-xs font-black text-rose-600 dark:text-rose-400">
               سحب مبلغ عند الطوارئ (المتاح: {fmt(current)})
             </p>
@@ -801,18 +786,15 @@ export const EmergencyFundCard: React.FC<EmergencyFundCardProps> = ({
                 </button>
               </div>
             </div>
-          </motion.form>
-        )}
+        </form>
+      )}
 
-        {activeDrawer === 'edit' && (
-          <motion.form
-            key="edit"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            onSubmit={handleSaveTarget}
-            className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5 overflow-hidden"
-          >
+      {activeDrawer === 'edit' && (
+        <form
+          key="edit"
+          onSubmit={handleSaveTarget}
+          className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5 overflow-hidden"
+        >
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                 تعديل المبلغ المستهدف:
@@ -858,9 +840,8 @@ export const EmergencyFundCard: React.FC<EmergencyFundCardProps> = ({
                 إلغاء
               </button>
             </div>
-          </motion.form>
-        )}
-      </AnimatePresence>
+        </form>
+      )}
 
       {/* Recent Activity (full mode only) */}
       {!compact && recentActivity.length > 0 && (

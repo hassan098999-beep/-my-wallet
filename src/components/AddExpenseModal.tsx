@@ -194,7 +194,7 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
         const d = safeParseISO(e.date);
         return d >= start && d <= end;
       })
-      .reduce((sum, e) => sum + e.amount, 0);
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
     const evaluated = evaluateExpression(expression);
     const enteredAmount = Math.max(0, evaluated ?? 0);

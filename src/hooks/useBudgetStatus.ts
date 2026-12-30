@@ -10,8 +10,9 @@ export function useBudgetStatus(overrideMonth?: string) {
 
   return useMemo(() => {
     const today = new Date();
-    const activeMonth = overrideMonth || getBudgetMonth(today, firstDayOfMonth);
-    const budget = budgets.find(b => b.month === activeMonth);
+    const activeMonth = overrideMonth || getBudgetMonth(today, firstDayOfMonth || 1);
+    try {
+    const budget = (budgets || []).find(b => b.month === activeMonth);
     const categoryBudgets = budget?.categoryBudgets || {};
     const categoryPeriods = budget?.categoryPeriods || {};
     const overallPeriod: BudgetPeriod = budget?.period || 'monthly';
@@ -36,8 +37,8 @@ export function useBudgetStatus(overrideMonth?: string) {
       return d >= weekStart && d <= weekEnd;
     });
 
-    const monthSpent = currentMonthExpenses.reduce((sum, e) => sum + e.amount, 0);
-    const weekSpent = currentWeekExpenses.reduce((sum, e) => sum + e.amount, 0);
+    const monthSpent = currentMonthExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    const weekSpent = currentWeekExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     const globalBudgetNum = budget?.amount || budget?.totalLimit || 0;
 
     // Days calculation for Month
@@ -86,11 +87,11 @@ export function useBudgetStatus(overrideMonth?: string) {
 
       const catMonthSpent = currentMonthExpenses
         .filter(e => e.categoryId === catId)
-        .reduce((sum, e) => sum + e.amount, 0);
+        .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
       const catWeekSpent = currentWeekExpenses
         .filter(e => e.categoryId === catId)
-        .reduce((sum, e) => sum + e.amount, 0);
+        .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
       let effectiveLimit = limit;
       let pastSurplusDeficit = 0;
@@ -117,7 +118,7 @@ export function useBudgetStatus(overrideMonth?: string) {
                 const d = safeParseISO(e.date);
                 return d >= startOfDay(w.start) && d <= endOfDay(w.end);
               })
-              .reduce((sum, e) => sum + e.amount, 0);
+              .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
             
             const weekLimit = budget?.categoryWeeklyBudgets?.[catId]?.[k] ?? limit;
             pastSurplusDeficit += (weekLimit - wSpent);
@@ -183,7 +184,7 @@ export function useBudgetStatus(overrideMonth?: string) {
     const todayStr = format(today, 'yyyy-MM-dd');
     const todaySpent = expenses
       .filter(e => !e.isTransfer && (e.date || '').split('T')[0] === todayStr)
-      .reduce((sum, e) => sum + e.amount, 0);
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
     const remainingToday = Math.max(0, dailyLimit - todaySpent);
 
@@ -212,5 +213,34 @@ export function useBudgetStatus(overrideMonth?: string) {
       monthStart,
       monthEnd
     };
+    } catch {
+      const { start: fallbackMonthStart, end: fallbackMonthEnd } = getBudgetRange(activeMonth, firstDayOfMonth || 1);
+      const { start: fallbackWeekStart, end: fallbackWeekEnd } = getWeekRange(today, 1);
+      return {
+        globalBudgetNum: 0,
+        overallPeriod: 'monthly' as BudgetPeriod,
+        totalSpent: 0,
+        monthSpent: 0,
+        weekSpent: 0,
+        overallPercentage: 0,
+        remainingBudget: 0,
+        dailyLimit: 0,
+        todaySpent: 0,
+        remainingToday: 0,
+        daysInMonth: 30,
+        remainingDays: 1,
+        daysInWeek: 7,
+        remainingDaysInWeek: 1,
+        activeMonth,
+        categoryStatuses: [],
+        categoryStatusesLookup: {} as Record<string, any>,
+        categoryPaces: [] as CategoryPaceStatus[],
+        fastBurningPaces: [] as CategoryPaceStatus[],
+        weekStart: fallbackWeekStart,
+        weekEnd: fallbackWeekEnd,
+        monthStart: fallbackMonthStart,
+        monthEnd: fallbackMonthEnd,
+      };
+    }
   }, [budgets, expenses, categories, currency, firstDayOfMonth, rollingBudgetEnabled, overrideMonth]);
 }

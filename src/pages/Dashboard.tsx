@@ -174,10 +174,17 @@ const Dashboard: React.FC = () => {
     [expenses, rangeStart, rangeEnd]
   );
 
-  const categoryBreakdown = useMemo(
-    () => buildCategoryBreakdown(monthlyExpenses, categories, currentBudget),
-    [monthlyExpenses, categories, currentBudget]
-  );
+  const categoryBreakdown = useMemo(() => {
+    try {
+      return buildCategoryBreakdown(monthlyExpenses, categories, currentBudget);
+    } catch {
+      return {
+        items: [],
+        totalConsumption: 0,
+        byType: { need: 0, want: 0, saving: 0 },
+      };
+    }
+  }, [monthlyExpenses, categories, currentBudget]);
 
   const totalMonthlyExpense = categoryBreakdown.totalConsumption;
 
@@ -289,9 +296,9 @@ const Dashboard: React.FC = () => {
   ]);
 
   // Smart Financial Health snapshot
-  const healthReport = useMemo(
-    () =>
-      calculateSmartFinancialHealth({
+  const healthReport = useMemo(() => {
+    try {
+      return calculateSmartFinancialHealth({
         expenses,
         income,
         categories,
@@ -305,37 +312,46 @@ const Dashboard: React.FC = () => {
         firstDayOfMonth: effectiveFirstDay,
         dailyBudget: dailyBudget || 35,
         currency,
-      }),
-    [
-      expenses,
-      income,
-      categories,
-      accounts,
-      budgets,
-      goals,
-      debts,
-      gamaeyaList,
-      recurringExpenses,
-      currentMonth,
-      effectiveFirstDay,
-      dailyBudget,
-      currency,
-    ]
-  );
+      });
+    } catch {
+      return {
+        score: 0,
+        status: 'good',
+        metrics: { totalDebtOwed: 0, monthlyCommitments: 0 },
+        instantTips: [],
+      } as any;
+    }
+  }, [
+    expenses,
+    income,
+    categories,
+    accounts,
+    budgets,
+    goals,
+    debts,
+    gamaeyaList,
+    recurringExpenses,
+    currentMonth,
+    effectiveFirstDay,
+    dailyBudget,
+    currency,
+  ]);
 
   // Active category budget alerts count for the budget indicator card
-  const categoryAlerts = useMemo(
-    () =>
-      evaluateCategoryBudgetAlerts({
+  const categoryAlerts = useMemo(() => {
+    try {
+      return evaluateCategoryBudgetAlerts({
         expenses,
         budgets,
         categories,
         firstDayOfMonth: effectiveFirstDay,
         currency,
         rollingBudgetEnabled,
-      }),
-    [expenses, budgets, categories, effectiveFirstDay, currency, rollingBudgetEnabled]
-  );
+      });
+    } catch {
+      return [];
+    }
+  }, [expenses, budgets, categories, effectiveFirstDay, currency, rollingBudgetEnabled]);
 
   const exceededBudgetAlertsCount = useMemo(
     () => categoryAlerts.filter((a) => a.severity === 'exceeded').length,
@@ -389,7 +405,9 @@ const Dashboard: React.FC = () => {
   return (
     <div className="space-y-5 pb-20 relative font-tajawal w-full max-w-7xl mx-auto" dir="rtl">
       {/* Conditional Date Correction Banner */}
-      <SeptemberToAugustBanner />
+      <WidgetErrorBoundary label="تصحيح التواريخ">
+        <SeptemberToAugustBanner />
+      </WidgetErrorBoundary>
 
       {/* Clean Header */}
       <PageHeader
@@ -437,83 +455,93 @@ const Dashboard: React.FC = () => {
 
       {/* Main Daily Overview */}
       <div className="space-y-4 sm:space-y-5">
-        <TodaySafeSpendStrip
-          todaySpent={todaySpent}
-          effectiveDailyLimit={effectiveDailyLimit}
-          effectiveRemainingToday={effectiveRemainingToday}
-          effectiveOverToday={effectiveOverToday}
-          dailySpendStatus={dailySpendStatus}
-          currency={currency}
-          hideBalances={hideBalances}
-          onQuickAddExpense={handleOpenAddExpense}
-        />
+        <WidgetErrorBoundary label="الإنفاق الآمن اليوم">
+          <TodaySafeSpendStrip
+            todaySpent={todaySpent}
+            effectiveDailyLimit={effectiveDailyLimit}
+            effectiveRemainingToday={effectiveRemainingToday}
+            effectiveOverToday={effectiveOverToday}
+            dailySpendStatus={dailySpendStatus}
+            currency={currency}
+            hideBalances={hideBalances}
+            onQuickAddExpense={handleOpenAddExpense}
+          />
+        </WidgetErrorBoundary>
 
-        <DashboardQuickActions
-          categories={categories}
-          currency={currency}
-          hideBalances={hideBalances}
-          hideTemplatesRow
-          onAddExpense={handleOpenAddExpense}
-          onAddIncome={handleOpenAddIncome}
-          onTransfer={handleOpenTransfer}
-          onApplyTemplate={handleApplyQuickTemplate}
-        />
+        <WidgetErrorBoundary label="الإجراءات السريعة">
+          <DashboardQuickActions
+            categories={categories}
+            currency={currency}
+            hideBalances={hideBalances}
+            hideTemplatesRow
+            onAddExpense={handleOpenAddExpense}
+            onAddIncome={handleOpenAddIncome}
+            onTransfer={handleOpenTransfer}
+            onApplyTemplate={handleApplyQuickTemplate}
+          />
+        </WidgetErrorBoundary>
 
         <WidgetErrorBoundary label="اللوحة المصغرة">
           <OneTapExpensePanel hideBalances={hideBalances} />
         </WidgetErrorBoundary>
 
-        <DashboardOverviewHero
-          totalNetWorth={totalNetWorth}
-          totalGoals={totalGoals}
-          totalMonthlyIncome={totalMonthlyIncome}
-          totalMonthlyExpense={totalMonthlyExpense}
-          accounts={accounts}
-          currency={currency}
-          hideBalances={hideBalances}
-          effectiveDailyLimit={effectiveDailyLimit}
-          todaySpent={todaySpent}
-          effectiveRemainingToday={effectiveRemainingToday}
-          effectiveOverToday={effectiveOverToday}
-          dailySpendStatus={dailySpendStatus}
-          dailyLimitSourceLabel={dailyLimitSourceLabel}
-          dailyAverage={dailyAverage}
-          remainingDays={remainingDays}
-          daysInMonth={daysInMonth}
-          hasMonthlyBudget={globalBudgetNum > 0}
-          onOpenVaults={handleOpenAccounts}
-        />
+        <WidgetErrorBoundary label="ملخص الرصيد">
+          <DashboardOverviewHero
+            totalNetWorth={totalNetWorth}
+            totalGoals={totalGoals}
+            totalMonthlyIncome={totalMonthlyIncome}
+            totalMonthlyExpense={totalMonthlyExpense}
+            accounts={accounts}
+            currency={currency}
+            hideBalances={hideBalances}
+            effectiveDailyLimit={effectiveDailyLimit}
+            todaySpent={todaySpent}
+            effectiveRemainingToday={effectiveRemainingToday}
+            effectiveOverToday={effectiveOverToday}
+            dailySpendStatus={dailySpendStatus}
+            dailyLimitSourceLabel={dailyLimitSourceLabel}
+            dailyAverage={dailyAverage}
+            remainingDays={remainingDays}
+            daysInMonth={daysInMonth}
+            hasMonthlyBudget={globalBudgetNum > 0}
+            onOpenVaults={handleOpenAccounts}
+          />
+        </WidgetErrorBoundary>
 
-        <RemainingAfterCommitmentsCard
-          liquidBalance={totalNetWorth}
-          recurringExpenses={recurringExpenses}
-          debts={debts}
-          gamaeyaList={gamaeyaList}
-          cycleEnd={rangeEnd}
-          currency={currency}
-          hideBalances={hideBalances}
-        />
+        <WidgetErrorBoundary label="المتبقي بعد الالتزامات">
+          <RemainingAfterCommitmentsCard
+            liquidBalance={totalNetWorth}
+            recurringExpenses={recurringExpenses}
+            debts={debts}
+            gamaeyaList={gamaeyaList}
+            cycleEnd={rangeEnd}
+            currency={currency}
+            hideBalances={hideBalances}
+          />
+        </WidgetErrorBoundary>
 
-        <DashboardIndicatorsStrip
-          globalBudgetNum={globalBudgetNum}
-          overallPeriod={overallPeriod}
-          totalSpent={totalSpent}
-          remainingBudget={remainingBudget}
-          overallPercentage={overallPercentage}
-          activeBudgetAlertsCount={categoryAlerts.length}
-          exceededBudgetAlertsCount={exceededBudgetAlertsCount}
-          healthReport={healthReport}
-          goals={goals}
-          totalGoals={totalGoals}
-          physicalGoal={physicalGoal}
-          currency={currency}
-          hideBalances={hideBalances}
-          onOpenVaults={handleOpenPiggyBank}
-          onOpenExport={() => {
-            hapticFeedback('light');
-            setIsExportOpen(true);
-          }}
-        />
+        <WidgetErrorBoundary label="المؤشرات">
+          <DashboardIndicatorsStrip
+            globalBudgetNum={globalBudgetNum}
+            overallPeriod={overallPeriod}
+            totalSpent={totalSpent}
+            remainingBudget={remainingBudget}
+            overallPercentage={overallPercentage}
+            activeBudgetAlertsCount={categoryAlerts.length}
+            exceededBudgetAlertsCount={exceededBudgetAlertsCount}
+            healthReport={healthReport}
+            goals={goals}
+            totalGoals={totalGoals}
+            physicalGoal={physicalGoal}
+            currency={currency}
+            hideBalances={hideBalances}
+            onOpenVaults={handleOpenPiggyBank}
+            onOpenExport={() => {
+              hapticFeedback('light');
+              setIsExportOpen(true);
+            }}
+          />
+        </WidgetErrorBoundary>
 
         <WidgetErrorBoundary label="صندوق الطوارئ">
           <EmergencyFundCard compact hideBalances={hideBalances} />

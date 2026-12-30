@@ -160,8 +160,7 @@ html[data-density="spacious"] .card-interactive {
   }
 
   .animate-page-enter {
-    animation: pageEnter 140ms ease-out both;
-    will-change: opacity, transform;
+    animation: pageEnter 120ms ease-out both;
   }
 
   .animate-modal-backdrop-enter {
@@ -209,8 +208,8 @@ html[data-density="spacious"] .card-interactive {
 
   @keyframes pageEnter {
     from {
-      opacity: 0;
-      transform: translate3d(0, 6px, 0);
+      opacity: 1;
+      transform: translate3d(0, 4px, 0);
     }
     to {
       opacity: 1;

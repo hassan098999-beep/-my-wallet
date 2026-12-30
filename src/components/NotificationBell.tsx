@@ -14,9 +14,7 @@ import {
 } from 'lucide-react';
 import { useAppContext } from '../store/AppContext';
 import { useBudgetStatus } from '../hooks/useBudgetStatus';
-import { motion, AnimatePresence } from 'motion/react';
 import { cn, formatCurrency, hapticFeedback, safeStorage } from '../utils';
-import { notifyPaceAlertIfAppropriate } from '../utils/paceAnalysis';
 import {
   BrowserNotificationPermission,
   CategoryBudgetAlert,
@@ -185,18 +183,7 @@ const NotificationBell = () => {
       }));
   }, [categoryPaces, thresholdCategoryIds, categories]);
 
-  // Trigger browser push notifications for pace items only when not already covered by threshold alerts
-  useEffect(() => {
-    if (!categoryPaces || categoryPaces.length === 0) return;
-    categoryPaces.forEach((p) => {
-      if (thresholdCategoryIds.has(p.categoryId)) return;
-      const cat = (categories || []).find((c) => c.id === p.categoryId);
-      if (cat?.type === 'saving') return;
-      if (p.status === 'critical' || p.status === 'warning' || p.status === 'exceeded') {
-        notifyPaceAlertIfAppropriate(p, currency);
-      }
-    });
-  }, [categoryPaces, thresholdCategoryIds, categories, currency]);
+  // Inline pace alerts are displayed safely in BudgetAlerts and inside the notification bell dropdown.
 
   // 3. Overall budget limit warning (uses thresholdPercent default 80%)
   const budgetAlert = useMemo<BellNotificationItem | null>(() => {
@@ -264,7 +251,7 @@ const NotificationBell = () => {
         const ts = new Date(e.date).getTime();
         return Number.isFinite(ts) && ts >= sevenDaysAgo.getTime();
       })
-      .reduce((sum, e) => sum + e.amount, 0);
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
     const twentyEightDaysAgo = new Date();
     twentyEightDaysAgo.setDate(twentyEightDaysAgo.getDate() - 28);
@@ -275,7 +262,7 @@ const NotificationBell = () => {
         const ts = new Date(e.date).getTime();
         return Number.isFinite(ts) && ts >= twentyEightDaysAgo.getTime() && ts < sevenDaysAgo.getTime();
       })
-      .reduce((sum, e) => sum + e.amount, 0);
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     const averageWeeklySpend = previousWeeksTotal / 3;
 
     let compareMsg = '';
@@ -329,33 +316,15 @@ const NotificationBell = () => {
   }, [expenses, income]);
 
   const showInteractiveWeeklyToast = (msg: string) => {
-    toast.custom(
-      (t) => (
-        <div
-          onClick={() => {
-            hapticFeedback('medium');
-            toast.dismiss(t.id);
-            navigate('/analytics?tab=weekly');
-          }}
-          className={cn(
-            'max-w-md w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xl rounded-2xl border-2 border-indigo-500/60 p-4 text-right cursor-pointer transition-all hover:scale-[1.01] group pointer-events-auto',
-            t.visible ? 'animate-enter' : 'animate-leave'
-          )}
-          dir="rtl"
-        >
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/15 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5">
-              <BarChart3 size={20} />
-            </div>
-            <div className="flex-1">
-              <span className="text-xs font-black text-indigo-600 dark:text-indigo-400">تذكير الميزانية الأسبوعية</span>
-              <p className="text-xs font-bold text-slate-800 dark:text-slate-200 mt-1 leading-relaxed">{msg}</p>
-            </div>
-          </div>
-        </div>
-      ),
-      { duration: 7000, position: 'top-center' }
-    );
+    try {
+      toast(msg, {
+        icon: '📊',
+        duration: 6000,
+        position: 'top-center',
+      });
+    } catch {
+      // Ignore toast errors
+    }
   };
 
   useEffect(() => {
@@ -556,16 +525,11 @@ const NotificationBell = () => {
         )}
       </button>
 
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.98 }}
-            transition={{ duration: 0.16 }}
-            dir="rtl"
-            className="absolute left-0 mt-2 w-[calc(100vw-2rem)] max-w-sm sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 p-4 text-right font-tajawal"
-          >
+      {isOpen && (
+        <div
+          dir="rtl"
+          className="absolute left-0 mt-2 w-[calc(100vw-2rem)] max-w-sm sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 p-4 text-right font-tajawal"
+        >
             {/* Header */}
             <div className="flex justify-between items-center mb-3">
               <div className="flex items-center gap-2">
@@ -864,9 +828,8 @@ const NotificationBell = () => {
                 })
               )}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
     </div>
   );
 };

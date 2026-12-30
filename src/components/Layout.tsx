@@ -1,15 +1,13 @@
-import React, { useEffect, useState, useRef, Suspense, useCallback } from 'react';
+import React, { useEffect, Suspense, useCallback } from 'react';
 import { useLocation, useOutlet, useNavigate, Link } from 'react-router-dom';
 import BottomNav from './BottomNav';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import AddExpenseModal from './AddExpenseModal';
 import CategoryBudgetAlertWatcher from './CategoryBudgetAlertWatcher';
-import { useAppContext, useAddModalState, QuickModalTemplate } from '../store/AppContext';
+import { useAppContext, useAddModalState } from '../store/AppContext';
 import { Sparkles } from 'lucide-react';
-import { Expense } from '../types';
-
-const MODAL_EXIT_DURATION_MS = 160;
+import { WidgetErrorBoundary } from './ErrorBoundary';
 
 const AddExpenseModalHost = React.memo(() => {
   const {
@@ -25,58 +23,15 @@ const AddExpenseModalHost = React.memo(() => {
     setInitialModalTemplate,
   } = useAddModalState();
 
-  const [isRendered, setIsRendered] = useState(isAddModalOpen);
-  const [isClosing, setIsClosing] = useState(false);
-  const closeTimerRef = useRef<number | null>(null);
-  const lastEditRef = useRef<Expense | null>(editingExpense);
-  const lastGoalIdRef = useRef<string | null>(initialGoalId);
-  const lastTypeRef = useRef<'expense' | 'income' | 'transfer' | null>(initialModalType);
-  const lastTemplateRef = useRef<QuickModalTemplate | null>(initialModalTemplate);
-
-  if (isAddModalOpen) {
-    lastEditRef.current = editingExpense;
-    lastGoalIdRef.current = initialGoalId;
-    lastTypeRef.current = initialModalType;
-    lastTemplateRef.current = initialModalTemplate;
-  }
-
   useEffect(() => {
-    if (isAddModalOpen) {
-      if (closeTimerRef.current !== null) {
-        window.clearTimeout(closeTimerRef.current);
-        closeTimerRef.current = null;
-      }
-      setIsClosing(false);
-      setIsRendered(true);
-      return;
+    if (!isAddModalOpen) {
+      setEditingExpense(null);
+      setInitialGoalId(null);
+      setInitialModalType(null);
+      setInitialModalTemplate(null);
     }
-
-    if (isRendered) {
-      setIsClosing(true);
-      closeTimerRef.current = window.setTimeout(() => {
-        closeTimerRef.current = null;
-        setIsRendered(false);
-        setIsClosing(false);
-        lastEditRef.current = null;
-        lastGoalIdRef.current = null;
-        lastTypeRef.current = null;
-        lastTemplateRef.current = null;
-        setEditingExpense(null);
-        setInitialGoalId(null);
-        setInitialModalType(null);
-        setInitialModalTemplate(null);
-      }, MODAL_EXIT_DURATION_MS);
-    }
-
-    return () => {
-      if (closeTimerRef.current !== null) {
-        window.clearTimeout(closeTimerRef.current);
-        closeTimerRef.current = null;
-      }
-    };
   }, [
     isAddModalOpen,
-    isRendered,
     setEditingExpense,
     setInitialGoalId,
     setInitialModalType,
@@ -87,17 +42,17 @@ const AddExpenseModalHost = React.memo(() => {
     setIsAddModalOpen(false);
   }, [setIsAddModalOpen]);
 
-  if (!isRendered) return null;
+  if (!isAddModalOpen) return null;
 
   return (
     <AddExpenseModal
       isOpen={isAddModalOpen}
-      isClosing={isClosing}
+      isClosing={false}
       onClose={handleClose}
-      editExpenseData={(isClosing ? lastEditRef.current : editingExpense) || undefined}
-      initialGoalId={(isClosing ? lastGoalIdRef.current : initialGoalId) || undefined}
-      initialType={(isClosing ? lastTypeRef.current : initialModalType) || undefined}
-      initialTemplate={(isClosing ? lastTemplateRef.current : initialModalTemplate) || undefined}
+      editExpenseData={editingExpense || undefined}
+      initialGoalId={initialGoalId || undefined}
+      initialType={initialModalType || undefined}
+      initialTemplate={initialModalTemplate || undefined}
     />
   );
 });
@@ -184,7 +139,9 @@ const Layout = () => {
       </div>
 
       <AddExpenseModalHost />
-      <CategoryBudgetAlertWatcher />
+      <WidgetErrorBoundary label="مراقب التنبيهات">
+        <CategoryBudgetAlertWatcher />
+      </WidgetErrorBoundary>
     </div>
   );
 };

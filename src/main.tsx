@@ -5,8 +5,6 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { applyStoredThemeEarly } from './utils/themePreferences';
-import { registerSW } from 'virtual:pwa-register';
-import { showUndoToast } from './utils/undoToast';
 
 // Apply saved theme mode, accent color, and dark surface tone before first paint
 applyStoredThemeEarly();
@@ -111,46 +109,29 @@ window.addEventListener('unhandledrejection', (event) => {
   renderBlankScreenFallback(reason);
 });
 
-// Remove legacy runtime JS/CSS cache that could serve mismatched chunks across builds
-if (import.meta.env.PROD && 'caches' in window) {
-  caches.delete('static-resources').catch(() => {});
-}
-
-// Register PWA Service Worker only in production; clear any stale dev SW in development
-if (import.meta.env.PROD) {
-  try {
-    const updateSW = registerSW({
-      immediate: true,
-      onNeedRefresh() {
-        showUndoToast(
-          'يتوفر تحديث جديد للتطبيق',
-          () => {
-            try {
-              updateSW(true);
-            } catch {
-              window.location.reload();
-            }
-          },
-          { undoLabel: 'تحديث الآن', duration: 15000 }
-        );
-      },
-      onOfflineReady() {
-        console.log('التطبيق جاهز للعمل بدون إنترنت');
-      },
-      onRegisterError(err) {
-        console.warn('SW registration failed:', err);
-      },
-    });
-  } catch (err) {
-    console.warn('SW setup skipped:', err);
-  }
-} else if ('serviceWorker' in navigator) {
+// Purge any legacy/stale Service Worker & Workbox precaches on client devices (never touches localStorage user data)
+if ('serviceWorker' in navigator) {
   navigator.serviceWorker
     .getRegistrations()
     .then((registrations) => {
       for (const registration of registrations) {
-        if (registration.active?.scriptURL.includes('dev-sw')) {
-          registration.unregister();
+        registration.unregister().catch(() => {});
+      }
+    })
+    .catch(() => {});
+}
+if ('caches' in window) {
+  caches
+    .keys()
+    .then((keys) => {
+      for (const key of keys) {
+        if (
+          key === 'static-resources' ||
+          key.includes('workbox') ||
+          key.includes('precache') ||
+          key.includes('vite-pwa')
+        ) {
+          caches.delete(key).catch(() => {});
         }
       }
     })

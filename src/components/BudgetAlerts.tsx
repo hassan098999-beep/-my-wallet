@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../store/AppContext';
 import { formatCurrency, cn, getBudgetRange, getBudgetMonth, getWeekRange, safeParseISO, hapticFeedback, safeStorage } from '../utils';
 import { TriangleAlert, CircleAlert, X, Zap, Clock, BarChart3, ChevronLeft, BellRing, Wallet } from 'lucide-react';
-import { motion, AnimatePresence, PanInfo } from 'motion/react';
 import { DynamicIcon } from './DynamicIcon';
 import { BudgetPeriod } from '../types';
 import { useBudgetStatus } from '../hooks/useBudgetStatus';
@@ -195,31 +194,20 @@ export const BudgetAlerts = () => {
       <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 dark:text-slate-500 px-1 select-none">
         <span className="flex items-center gap-1">
           <ChevronLeft size={13} className="text-amber-500" />
-          <span>اسحب التنبيه للإغلاق أو اضغط لمراجعة الميزانية</span>
+          <span>اضغط على التنبيه لمراجعة الميزانية أو زر الإغلاق للإخفاء</span>
         </span>
       </div>
 
-      <AnimatePresence>
+      <div className="space-y-3">
         {/* Overall Limit Exceeded */}
         {isExceeded && (
-          <motion.div
+          <div
             key="global-budget-exceeded"
-            drag="x"
-            dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={0.7}
-            onDragEnd={(_, info: PanInfo) => {
-              if (Math.abs(info.offset.x) > 100 || Math.abs(info.velocity.x) > 400) {
-                handleDismissAlert('global-budget-exceeded');
-              }
-            }}
-            initial={{ opacity: 0, y: -16, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, x: 200, scale: 0.95, transition: { duration: 0.2 } }}
             onClick={() => {
               hapticFeedback('medium');
               navigate('/budget');
             }}
-            className="relative overflow-hidden bg-rose-500 hover:bg-rose-600 text-white p-4 md:p-5 rounded-2xl shadow-sm hover:shadow-md cursor-pointer transition-all group text-right touch-pan-y select-none"
+            className="relative overflow-hidden bg-rose-500 hover:bg-rose-600 text-white p-4 md:p-5 rounded-2xl shadow-sm hover:shadow-md cursor-pointer transition-colors group text-right select-none"
           >
             <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
               <div className="flex items-center gap-3.5">
@@ -266,29 +254,18 @@ export const BudgetAlerts = () => {
                 </button>
               </div>
             </div>
-          </motion.div>
+          </div>
         )}
 
         {/* Overall Limit Near */}
         {isNearLimit && (
-          <motion.div
+          <div
             key="global-budget-near-limit"
-            drag="x"
-            dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={0.7}
-            onDragEnd={(_, info: PanInfo) => {
-              if (Math.abs(info.offset.x) > 100 || Math.abs(info.velocity.x) > 400) {
-                handleDismissAlert('global-budget-near-limit');
-              }
-            }}
-            initial={{ opacity: 0, y: -16, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, x: 200, scale: 0.95, transition: { duration: 0.2 } }}
             onClick={() => {
               hapticFeedback('medium');
               navigate('/budget');
             }}
-            className="relative overflow-hidden bg-amber-500 hover:bg-amber-600 text-white p-4 md:p-5 rounded-2xl shadow-sm hover:shadow-md cursor-pointer transition-all group text-right touch-pan-y select-none"
+            className="relative overflow-hidden bg-amber-500 hover:bg-amber-600 text-white p-4 md:p-5 rounded-2xl shadow-sm hover:shadow-md cursor-pointer transition-colors group text-right select-none"
           >
             <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
               <div className="flex items-center gap-3.5">
@@ -335,7 +312,7 @@ export const BudgetAlerts = () => {
                 </button>
               </div>
             </div>
-          </motion.div>
+          </div>
         )}
 
         {/* Automatic Category Budget Threshold Alerts (>= 80% / >= 100%) */}
@@ -345,26 +322,14 @@ export const BudgetAlerts = () => {
           const barWidth = Math.min(100, Math.max(0, alert.percentage));
 
           return (
-            <motion.div
+            <div
               key={`cat-threshold-${alert.id}`}
-              drag="x"
-              dragConstraints={{ left: 0, right: 0 }}
-              dragElastic={0.7}
-              onDragEnd={(_, info: PanInfo) => {
-                if (Math.abs(info.offset.x) > 100 || Math.abs(info.velocity.x) > 400) {
-                  hapticFeedback('medium');
-                  dismissCategoryAlert(alert.id);
-                }
-              }}
-              initial={{ opacity: 0, y: 12, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 200, scale: 0.95, transition: { duration: 0.2 } }}
               onClick={() => {
                 hapticFeedback('light');
                 navigate('/budget', { state: { focusCategoryId: alert.categoryId } });
               }}
               className={cn(
-                'relative overflow-hidden p-4 rounded-2xl shadow-xs border text-right transition-all cursor-pointer hover:shadow-md group touch-pan-y select-none',
+                'relative overflow-hidden p-4 rounded-2xl shadow-xs border text-right transition-colors cursor-pointer hover:shadow-md group select-none',
                 isCatExceeded
                   ? 'bg-rose-50/95 hover:bg-rose-100/80 dark:bg-rose-950/25 dark:hover:bg-rose-950/40 border-rose-200 dark:border-rose-900/60 text-rose-950 dark:text-rose-100'
                   : 'bg-amber-50/95 hover:bg-amber-100/80 dark:bg-amber-950/25 dark:hover:bg-amber-950/40 border-amber-200 dark:border-amber-900/60 text-amber-950 dark:text-amber-100'
@@ -450,7 +415,7 @@ export const BudgetAlerts = () => {
                   </div>
                 </div>
               </div>
-            </motion.div>
+            </div>
           );
         })}
 
@@ -462,25 +427,14 @@ export const BudgetAlerts = () => {
           const paceAlertId = `pace-${pace.categoryId}`;
 
           return (
-            <motion.div
+            <div
               key={pace.categoryId}
-              drag="x"
-              dragConstraints={{ left: 0, right: 0 }}
-              dragElastic={0.7}
-              onDragEnd={(_, info: PanInfo) => {
-                if (Math.abs(info.offset.x) > 100 || Math.abs(info.velocity.x) > 400) {
-                  handleDismissAlert(paceAlertId);
-                }
-              }}
-              initial={{ opacity: 0, y: 12, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 200, scale: 0.95, transition: { duration: 0.2 } }}
               onClick={() => {
                 hapticFeedback('light');
                 navigate('/budget', { state: { focusCategoryId: pace.categoryId } });
               }}
               className={cn(
-                'relative overflow-hidden p-4 rounded-2xl shadow-xs border text-right transition-all cursor-pointer hover:shadow-md group touch-pan-y select-none',
+                'relative overflow-hidden p-4 rounded-2xl shadow-xs border text-right transition-colors cursor-pointer hover:shadow-md group select-none',
                 isExceededType
                   ? 'bg-rose-50/90 hover:bg-rose-100/90 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/50 text-rose-950 dark:text-rose-200'
                   : isCritical
@@ -526,30 +480,19 @@ export const BudgetAlerts = () => {
                   <p className="text-[11px] mt-1.5 font-bold opacity-80">{pace.actionAdvice}</p>
                 </div>
               </div>
-            </motion.div>
+            </div>
           );
         })}
 
         {/* Other custom budget notifications from context */}
         {budgetNotifications.map((notification) => (
-          <motion.div
+          <div
             key={notification.id}
-            drag="x"
-            dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={0.7}
-            onDragEnd={(_, info: PanInfo) => {
-              if (Math.abs(info.offset.x) > 100 || Math.abs(info.velocity.x) > 400) {
-                handleDismissAlert(notification.id, () => removeNotification(notification.id));
-              }
-            }}
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 200, scale: 0.9, transition: { duration: 0.2 } }}
             onClick={() => {
               hapticFeedback('light');
               navigate('/budget');
             }}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-xs hover:shadow-md cursor-pointer flex items-center justify-between gap-4 group text-right transition-all touch-pan-y select-none"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-xs hover:shadow-md cursor-pointer flex items-center justify-between gap-4 group text-right transition-colors select-none"
           >
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-500/10 dark:bg-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
@@ -574,9 +517,9 @@ export const BudgetAlerts = () => {
             >
               <X size={16} />
             </button>
-          </motion.div>
+          </div>
         ))}
-      </AnimatePresence>
+      </div>
     </div>
   );
 };

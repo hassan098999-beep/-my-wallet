@@ -78,7 +78,7 @@ export function calculateCategoryPace({
     return d >= rangeStart && d <= rangeEnd;
   });
 
-  const spent = categoryExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const spent = categoryExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
   const remaining = limit - spent;
 
   // Daily rates

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useAppContext } from '../store/AppContext';
-import { motion, AnimatePresence } from 'motion/react';
 import { CalendarSync, Sparkles, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -49,14 +48,10 @@ export const SeptemberToAugustBanner: React.FC<SeptemberToAugustBannerProps> = (
   };
 
   return (
-    <AnimatePresence>
-      <motion.div
-        initial={{ opacity: 0, y: -12, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: -12, scale: 0.98 }}
-        className="relative overflow-hidden rounded-2xl border-2 border-emerald-300 dark:border-emerald-500/40 bg-gradient-to-r from-emerald-50 via-teal-50/70 to-emerald-100/50 dark:from-emerald-950/40 dark:via-slate-900 dark:to-teal-950/30 p-4 md:p-5 shadow-lg shadow-emerald-500/10 mb-5"
-        dir="rtl"
-      >
+    <div
+      className="relative overflow-hidden rounded-2xl border-2 border-emerald-300 dark:border-emerald-500/40 bg-gradient-to-r from-emerald-50 via-teal-50/70 to-emerald-100/50 dark:from-emerald-950/40 dark:via-slate-900 dark:to-teal-950/30 p-4 md:p-5 shadow-lg shadow-emerald-500/10 mb-5"
+      dir="rtl"
+    >
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5 flex-1">
             <div className="p-3 rounded-2xl bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5">
@@ -106,7 +101,6 @@ export const SeptemberToAugustBanner: React.FC<SeptemberToAugustBannerProps> = (
             </button>
           </div>
         </div>
-      </motion.div>
-    </AnimatePresence>
+    </div>
   );
 };

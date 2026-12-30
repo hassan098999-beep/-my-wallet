@@ -27,8 +27,9 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: "prompt",
-        injectRegister: "auto",
+        selfDestroying: true,
+        registerType: "autoUpdate",
+        injectRegister: null,
         includeAssets: ["icon-192.png", "icon-512.png", "icon.svg"],
         devOptions: {
           enabled: false,

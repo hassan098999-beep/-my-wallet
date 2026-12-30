@@ -1,6 +1,5 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'motion/react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -116,20 +115,13 @@ export const DashboardOverviewHero: React.FC<DashboardOverviewHeroProps> = ({
   const StatusIcon = statusMeta.icon;
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.28, ease: 'easeOut' }}
+    <section
       aria-label="ملخص الرصيد والمصروف اليومي"
       className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5 font-tajawal"
       dir="rtl"
     >
       {/* Primary Balance & Monthly Cash Flow Card */}
       <div className="lg:col-span-7 relative overflow-hidden rounded-3xl bg-gradient-to-bl from-slate-900 via-slate-900 to-emerald-950 text-white p-5 sm:p-6 border border-slate-800/90 shadow-lg shadow-slate-900/10 dark:shadow-black/30 flex flex-col justify-between gap-5">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-20 -left-20 w-64 h-64 rounded-full bg-emerald-500/12 blur-3xl"
-        />
 
         {/* Balance Header */}
         <div className="relative z-10 flex flex-col gap-3">
@@ -372,6 +364,6 @@ export const DashboardOverviewHero: React.FC<DashboardOverviewHeroProps> = ({
           </Link>
         )}
       </div>
-    </motion.section>
+    </section>
   );
 };
