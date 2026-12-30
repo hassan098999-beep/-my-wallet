@@ -15,7 +15,7 @@ import {
 import { useAppContext } from '../store/AppContext';
 import { useBudgetStatus } from '../hooks/useBudgetStatus';
 import { motion, AnimatePresence } from 'motion/react';
-import { cn, formatCurrency, hapticFeedback } from '../utils';
+import { cn, formatCurrency, hapticFeedback, safeStorage } from '../utils';
 import { notifyPaceAlertIfAppropriate } from '../utils/paceAnalysis';
 import {
   BrowserNotificationPermission,
@@ -38,7 +38,7 @@ const DISMISSED_BELL_KEY = 'masarifi_dismissed_bell_alerts';
 
 const getDismissedBellToday = (): string[] => {
   try {
-    const raw = localStorage.getItem(DISMISSED_BELL_KEY);
+    const raw = safeStorage.getItem(DISMISSED_BELL_KEY);
     if (!raw) return [];
     const parsed: Record<string, string> = JSON.parse(raw);
     const todayStr = new Date().toISOString().split('T')[0];
@@ -52,11 +52,11 @@ const getDismissedBellToday = (): string[] => {
 
 const saveDismissedBellToday = (id: string) => {
   try {
-    const raw = localStorage.getItem(DISMISSED_BELL_KEY);
+    const raw = safeStorage.getItem(DISMISSED_BELL_KEY);
     const parsed: Record<string, string> = raw ? JSON.parse(raw) : {};
     const todayStr = new Date().toISOString().split('T')[0];
     parsed[id] = todayStr;
-    localStorage.setItem(DISMISSED_BELL_KEY, JSON.stringify(parsed));
+    safeStorage.setItem(DISMISSED_BELL_KEY, JSON.stringify(parsed));
   } catch (err) {
     console.warn('Failed to save dismissed bell item:', err);
   }
@@ -218,10 +218,11 @@ const NotificationBell = () => {
 
   // 4. Due recurring expenses according to user local notification settings
   const recurringAlerts = useMemo<BellNotificationItem[]>(() => {
-    const isEnabled = localStorage.getItem('masarifi_recurring_notifications_enabled') !== 'false';
+    const isEnabled = safeStorage.getItem('masarifi_recurring_notifications_enabled') !== 'false';
     if (!isEnabled || !recurringExpenses || recurringExpenses.length === 0) return [];
 
-    const noticeDays = parseInt(localStorage.getItem('masarifi_recurring_notice_days') || '1', 10);
+    const parsedNotice = parseInt(safeStorage.getItem('masarifi_recurring_notice_days') || '1', 10);
+    const noticeDays = Number.isFinite(parsedNotice) && parsedNotice >= 0 ? parsedNotice : 1;
     const now = new Date();
     const todayStr = now.toISOString().split('T')[0];
     const todayMs = new Date(todayStr).getTime();
@@ -229,13 +230,11 @@ const NotificationBell = () => {
 
     return recurringExpenses
       .filter((re) => {
-        try {
-          const nextMs = new Date(re.nextDate).getTime();
-          const diff = nextMs - todayMs;
-          return diff >= 0 && diff <= noticeMs;
-        } catch {
-          return false;
-        }
+        if (!re?.nextDate) return false;
+        const nextMs = new Date(re.nextDate).getTime();
+        if (!Number.isFinite(nextMs)) return false;
+        const diff = nextMs - todayMs;
+        return diff >= 0 && diff <= noticeMs;
       })
       .map((re) => {
         const nextDateObj = new Date(re.nextDate);
@@ -260,7 +259,11 @@ const NotificationBell = () => {
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
     const currentWeekTotal = (expenses || [])
-      .filter((e) => !e.isTransfer && new Date(e.date) >= sevenDaysAgo)
+      .filter((e) => {
+        if (e.isTransfer) return false;
+        const ts = new Date(e.date).getTime();
+        return Number.isFinite(ts) && ts >= sevenDaysAgo.getTime();
+      })
       .reduce((sum, e) => sum + e.amount, 0);
 
     const twentyEightDaysAgo = new Date();
@@ -269,8 +272,8 @@ const NotificationBell = () => {
     const previousWeeksTotal = (expenses || [])
       .filter((e) => {
         if (e.isTransfer) return false;
-        const d = new Date(e.date);
-        return d >= twentyEightDaysAgo && d < sevenDaysAgo;
+        const ts = new Date(e.date).getTime();
+        return Number.isFinite(ts) && ts >= twentyEightDaysAgo.getTime() && ts < sevenDaysAgo.getTime();
       })
       .reduce((sum, e) => sum + e.amount, 0);
     const averageWeeklySpend = previousWeeksTotal / 3;
@@ -297,21 +300,21 @@ const NotificationBell = () => {
 
   // 6. Daily 24h reminder at end of day
   const dailyReminderAlert = useMemo<BellNotificationItem | null>(() => {
-    const isEnabled = localStorage.getItem('masarifi_daily_reminder_enabled') !== 'false';
+    const isEnabled = safeStorage.getItem('masarifi_daily_reminder_enabled') !== 'false';
     if (!isEnabled) return null;
 
     const now = new Date();
     const oneDayInMs = 24 * 60 * 60 * 1000;
 
     const hasRecentExpense = (expenses || []).some((e) => {
-      const d = new Date(e.createdAt || e.date);
-      return now.getTime() - d.getTime() < oneDayInMs;
+      const ts = new Date(e.createdAt || e.date).getTime();
+      return Number.isFinite(ts) && now.getTime() - ts < oneDayInMs;
     });
     const hasRecentIncome =
       (expenses || []).length === 0 &&
       (income || []).some((i) => {
-        const d = new Date(i.createdAt || i.date);
-        return now.getTime() - d.getTime() < oneDayInMs;
+        const ts = new Date(i.createdAt || i.date).getTime();
+        return Number.isFinite(ts) && now.getTime() - ts < oneDayInMs;
       });
 
     if (!hasRecentExpense && !hasRecentIncome && now.getHours() >= 20) {
@@ -359,10 +362,14 @@ const NotificationBell = () => {
     const today = new Date();
     if (today.getDay() === 0 && weeklySummaryAlert) {
       const todayStr = today.toISOString().split('T')[0];
-      const hasToasted = sessionStorage.getItem(`masarifi_weekly_toast_${todayStr}`);
-      if (!hasToasted) {
-        showInteractiveWeeklyToast(weeklySummaryAlert.message);
-        sessionStorage.setItem(`masarifi_weekly_toast_${todayStr}`, 'true');
+      try {
+        const hasToasted = sessionStorage.getItem(`masarifi_weekly_toast_${todayStr}`);
+        if (!hasToasted) {
+          showInteractiveWeeklyToast(weeklySummaryAlert.message);
+          sessionStorage.setItem(`masarifi_weekly_toast_${todayStr}`, 'true');
+        }
+      } catch {
+        // Ignore restricted sessionStorage access
       }
     }
   }, [weeklySummaryAlert]);
@@ -370,7 +377,7 @@ const NotificationBell = () => {
   useEffect(() => {
     if (!dailyReminderAlert) return;
     const todayStr = new Date().toISOString().split('T')[0];
-    const hasNotifiedToday = localStorage.getItem(`masarifi_daily_reminder_toast_${todayStr}`);
+    const hasNotifiedToday = safeStorage.getItem(`masarifi_daily_reminder_toast_${todayStr}`);
     if (!hasNotifiedToday) {
       toast(dailyReminderAlert.message, {
         icon: '🔔',
@@ -384,7 +391,7 @@ const NotificationBell = () => {
           fontWeight: '700',
         },
       });
-      localStorage.setItem(`masarifi_daily_reminder_toast_${todayStr}`, 'true');
+      safeStorage.setItem(`masarifi_daily_reminder_toast_${todayStr}`, 'true');
     }
   }, [dailyReminderAlert]);
 
@@ -847,7 +854,9 @@ const NotificationBell = () => {
                           <ChevronLeft size={11} />
                         </span>
                         <span className="text-[9px] text-slate-400 font-mono">
-                          {new Date(n.createdAt).toLocaleTimeString('ar-TN', { hour: '2-digit', minute: '2-digit' })}
+                          {Number.isFinite(new Date(n.createdAt).getTime())
+                            ? new Date(n.createdAt).toLocaleTimeString('ar-TN', { hour: '2-digit', minute: '2-digit' })
+                            : ''}
                         </span>
                       </div>
                     </div>

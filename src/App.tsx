@@ -111,8 +111,12 @@ export default function App() {
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
     console.log('PWA Standalone Mode:', isStandalone);
 
-    if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission();
+    try {
+      if ('Notification' in window && Notification.permission === 'default' && typeof Notification.requestPermission === 'function') {
+        Promise.resolve(Notification.requestPermission()).catch(() => {});
+      }
+    } catch {
+      // Ignore Notification API restrictions on WebViews
     }
   }, []);
 

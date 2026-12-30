@@ -27,19 +27,19 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: "autoUpdate",
+        registerType: "prompt",
         injectRegister: "auto",
-        includeAssets: ["icon-192.png", "icon-512.png", "icon.svg", "screenshot-mobile.jpg", "screenshot-desktop.jpg"],
+        includeAssets: ["icon-192.png", "icon-512.png", "icon.svg"],
         devOptions: {
           enabled: false,
         },
         workbox: {
-          globPatterns: ["**/*.{js,css,html,ico,png,svg,jpg,jpeg,webmanifest}"],
-          maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
+          globPatterns: ["**/*.{js,css,html,ico,png,svg,webmanifest}"],
+          globIgnores: ["**/assets/aistudio/**", "icon.png", "screenshot-*.jpg"],
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           cleanupOutdatedCaches: true,
-          skipWaiting: true,
-          clientsClaim: true,
           navigateFallback: isGithubPages ? '/-my-wallet/index.html' : '/index.html',
+          navigateFallbackDenylist: [/^\/assets\//],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -56,13 +56,6 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: 'images-cache',
                 expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 * 30 }
-              }
-            },
-            {
-              urlPattern: /\.(?:js|css)$/i,
-              handler: 'StaleWhileRevalidate',
-              options: {
-                cacheName: 'static-resources'
               }
             }
           ]

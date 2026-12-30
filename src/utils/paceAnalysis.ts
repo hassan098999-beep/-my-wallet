@@ -1,6 +1,6 @@
 import { differenceInDays, startOfDay, parseISO, isSameDay } from 'date-fns';
 import { Category, Expense, BudgetPeriod, Budget } from '../types';
-import { getBudgetRange, getBudgetMonth, getWeekRange, safeParseISO, formatCurrency } from '../utils';
+import { getBudgetRange, getBudgetMonth, getWeekRange, safeParseISO, formatCurrency, safeStorage } from '../utils';
 
 export interface CategoryPaceStatus {
   categoryId: string;
@@ -236,7 +236,7 @@ export function analyzeAllCategoryPaces({
 export function notifyPaceAlertIfAppropriate(pace: CategoryPaceStatus, currency: string) {
   if (typeof window === 'undefined') return;
 
-  const isEnabled = localStorage.getItem('masarifi_pace_alerts_enabled') !== 'false';
+  const isEnabled = safeStorage.getItem('masarifi_pace_alerts_enabled') !== 'false';
   if (!isEnabled) return;
 
   // Only trigger for warning, critical, or exceeded
@@ -244,7 +244,7 @@ export function notifyPaceAlertIfAppropriate(pace: CategoryPaceStatus, currency:
 
   const todayStr = new Date().toISOString().split('T')[0];
   const notifKey = `masarifi_pace_notified_${pace.categoryId}_${todayStr}_${pace.status}`;
-  const alreadyNotified = localStorage.getItem(notifKey);
+  const alreadyNotified = safeStorage.getItem(notifKey);
 
   if (alreadyNotified) return;
 
@@ -255,7 +255,7 @@ export function notifyPaceAlertIfAppropriate(pace: CategoryPaceStatus, currency:
         icon: '/icon-192.png',
         tag: `pace-${pace.categoryId}`
       });
-      localStorage.setItem(notifKey, new Date().toISOString());
+      safeStorage.setItem(notifKey, new Date().toISOString());
     } catch (err) {
       console.warn('Pace push notification failed:', err);
     }
