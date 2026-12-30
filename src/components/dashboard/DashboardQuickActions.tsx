@@ -11,6 +11,7 @@ interface DashboardQuickActionsProps {
   categories: Category[];
   currency: string;
   hideBalances?: boolean;
+  hideTemplatesRow?: boolean;
   onAddExpense: () => void;
   onAddIncome: () => void;
   onTransfer: () => void;
@@ -22,6 +23,7 @@ export const DashboardQuickActions: React.FC<DashboardQuickActionsProps> = React
     categories,
     currency,
     hideBalances = false,
+    hideTemplatesRow = false,
     onAddExpense,
     onAddIncome,
     onTransfer,
@@ -107,7 +109,7 @@ export const DashboardQuickActions: React.FC<DashboardQuickActionsProps> = React
         </div>
 
         {/* Pinned Instant Templates Row */}
-        {visibleTemplates.length > 0 && (
+        {!hideTemplatesRow && visibleTemplates.length > 0 && (
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
             <span className="inline-flex items-center gap-1 text-[10px] font-black text-slate-400 dark:text-slate-500 shrink-0 pl-1">
               <Zap size={12} className="text-amber-500" />

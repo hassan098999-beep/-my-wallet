@@ -36,6 +36,7 @@ import { DashboardIndicatorsStrip } from '../components/dashboard/DashboardIndic
 import { RemainingAfterCommitmentsCard } from '../components/dashboard/RemainingAfterCommitmentsCard';
 import { TodaySafeSpendStrip } from '../components/dashboard/TodaySafeSpendStrip';
 import { DashboardQuickActions } from '../components/dashboard/DashboardQuickActions';
+import { OneTapExpensePanel } from '../components/dashboard/OneTapExpensePanel';
 import { DashboardCategoryChart } from '../components/dashboard/DashboardCategoryChart';
 import {
   DashboardActivityGrid,
@@ -442,11 +443,14 @@ const Dashboard: React.FC = () => {
           categories={categories}
           currency={currency}
           hideBalances={hideBalances}
+          hideTemplatesRow
           onAddExpense={handleOpenAddExpense}
           onAddIncome={handleOpenAddIncome}
           onTransfer={handleOpenTransfer}
           onApplyTemplate={handleApplyQuickTemplate}
         />
+
+        <OneTapExpensePanel hideBalances={hideBalances} />
 
         <DashboardOverviewHero
           totalNetWorth={totalNetWorth}
