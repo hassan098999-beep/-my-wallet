@@ -150,10 +150,17 @@ export function computeSpendingHabits(
 
   let periodDays = ranges.days;
   if (timeframe === 'all' && currentExpenses.length > 0) {
-    const timestamps = currentExpenses.map((x) => x.date.getTime());
-    const minDate = new Date(Math.min(...timestamps));
-    const maxDate = new Date(Math.max(...timestamps));
-    periodDays = Math.max(1, differenceInCalendarDays(maxDate, minDate) + 1);
+    let minTs = Infinity;
+    let maxTs = -Infinity;
+    for (const x of currentExpenses) {
+      const ts = x.date.getTime();
+      if (!Number.isFinite(ts)) continue;
+      if (ts < minTs) minTs = ts;
+      if (ts > maxTs) maxTs = ts;
+    }
+    if (Number.isFinite(minTs) && Number.isFinite(maxTs)) {
+      periodDays = Math.max(1, differenceInCalendarDays(new Date(maxTs), new Date(minTs)) + 1);
+    }
   }
 
   const dailyAverage = totalSpent > 0 ? round3(totalSpent / Math.max(1, periodDays)) : 0;

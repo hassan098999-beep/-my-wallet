@@ -1,7 +1,7 @@
 import { AppState, Achievement } from '../types';
 import { ACHIEVEMENTS } from '../constants/achievements';
-import { parseISO, isSameDay, subDays } from 'date-fns';
-import { getBudgetMonth } from './index';
+import { isSameDay, isValid, subDays } from 'date-fns';
+import { safeParseISO } from './index';
 
 export const evaluateAchievements = (state: AppState): Achievement[] => {
   const evaluated: Achievement[] = [];
@@ -19,7 +19,9 @@ export const evaluateAchievements = (state: AppState): Achievement[] => {
         break;
 
       case 'active_logger': {
-        const dates = expenses.map(e => e.date.split('T')[0]);
+        const dates = expenses
+          .filter(e => typeof e.date === 'string' && e.date.length >= 10)
+          .map(e => e.date.split('T')[0]);
         const uniqueDates = Array.from(new Set(dates)).sort((a: string, b: string) => b.localeCompare(a));
         
         if (uniqueDates.length === 0) {
@@ -31,8 +33,12 @@ export const evaluateAchievements = (state: AppState): Achievement[] => {
         let currentStreak = 1;
         
         for (let i = 0; i < uniqueDates.length - 1; i++) {
-          const currentDate = parseISO(uniqueDates[i] as string);
-          const nextDate = parseISO(uniqueDates[i + 1] as string);
+          const currentDate = safeParseISO(uniqueDates[i] as string);
+          const nextDate = safeParseISO(uniqueDates[i + 1] as string);
+          if (!isValid(currentDate) || !isValid(nextDate)) {
+            currentStreak = 1;
+            continue;
+          }
           
           if (isSameDay(nextDate, subDays(currentDate, 1))) {
             currentStreak++;
@@ -54,8 +60,9 @@ export const evaluateAchievements = (state: AppState): Achievement[] => {
 
       case 'budget_champion': {
         const expensesByMonth = expenses.reduce((acc, e) => {
+          if (typeof e.date !== 'string' || e.date.length < 7) return acc;
           const month = e.date.substring(0, 7); // YYYY-MM
-          acc[month] = (acc[month] || 0) + e.amount;
+          acc[month] = (acc[month] || 0) + (Number(e.amount) || 0);
           return acc;
         }, {} as Record<string, number>);
         
@@ -74,8 +81,9 @@ export const evaluateAchievements = (state: AppState): Achievement[] => {
       case 'savings_streak': {
         // Not exceeding daily budget streak
         const expensesByDay = expenses.reduce((acc, e) => {
+          if (typeof e.date !== 'string' || e.date.length < 10) return acc;
           const day = e.date.split('T')[0];
-          acc[day] = (acc[day] || 0) + e.amount;
+          acc[day] = (acc[day] || 0) + (Number(e.amount) || 0);
           return acc;
         }, {} as Record<string, number>);
 
@@ -88,15 +96,13 @@ export const evaluateAchievements = (state: AppState): Achievement[] => {
         let maxStreak = 0;
         let currentStreak = 0;
 
-        // Iterate through all days we have data for
-        // But the user might have missed days. A missed day is a "0 spend" day which is technically within budget.
-        // So we should check a continuous date range.
-        
-        const firstDay = parseISO(sortedDays[sortedDays.length - 1] as string);
+        // Iterate through all days we have data for (capped at 730 days to avoid freezing on old dates)
+        const firstDay = safeParseISO(sortedDays[sortedDays.length - 1] as string);
         const lastDay = new Date();
         let checkDate = lastDay;
+        let guard = 0;
 
-        while (checkDate >= firstDay) {
+        while (isValid(firstDay) && checkDate >= firstDay && guard < 730) {
           const dateStr = checkDate.toISOString().split('T')[0];
           const daySpend = expensesByDay[dateStr] || 0;
           
@@ -107,6 +113,7 @@ export const evaluateAchievements = (state: AppState): Achievement[] => {
             currentStreak = 0;
           }
           checkDate = subDays(checkDate, 1);
+          guard++;
         }
 
         progress = maxStreak;

@@ -317,7 +317,8 @@ export const OneTapExpensePanel: React.FC<OneTapExpensePanelProps> = React.memo(
         }
 
         // Optional pin as 1-tap shortcut right from Home!
-        if (pinOnSave) {
+        const didPin = pinOnSave;
+        if (didPin) {
           const newTpl: QuickExpenseTemplate = {
             id: `tpl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             label: cleanNote || cat.name,
@@ -336,7 +337,7 @@ export const OneTapExpensePanel: React.FC<OneTapExpensePanelProps> = React.memo(
 
         const amountLabel = hideBalances ? '•••' : formatCurrency(cleanAmount, currency);
         showUndoToast(
-          `تم تسجيل ${cat.name} (${amountLabel})${pinOnSave ? ' وتثبيته كاختصار' : ''}`,
+          `تم تسجيل ${cat.name} (${amountLabel})${didPin ? ' وتثبيته كاختصار' : ''}`,
           async () => {
             await deleteExpense(created.id);
             toast.success('تم التراجع وحذف المصروف');

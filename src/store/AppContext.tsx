@@ -414,15 +414,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
   const [currency, setCurrency] = useState(() => safeStorage.getItem(STORAGE_KEYS.currency) || 'TND');
 
-  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.expenses, JSON.stringify(expenses)); }, [expenses]);
-  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.income, JSON.stringify(income)); }, [income]);
-  useEffect(() => { safeStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories)); }, [categories]);
-  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.accounts, JSON.stringify(accounts)); }, [accounts]);
-  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.budgets, JSON.stringify(budgets)); }, [budgets]);
-  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.goals, JSON.stringify(goals)); }, [goals]);
-  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.debts, JSON.stringify(debts)); }, [debts]);
-  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.gamaeyas, JSON.stringify(gamaeyaList)); }, [gamaeyaList]);
-  useEffect(() => { safeStorage.setItem(STORAGE_KEYS.recurring, JSON.stringify(recurringExpenses)); }, [recurringExpenses]);
+  const persistJson = (key: string, value: unknown) => {
+    try {
+      safeStorage.setItem(key, JSON.stringify(value));
+    } catch (err) {
+      console.error(`Failed to persist ${key}:`, err);
+    }
+  };
+
+  useEffect(() => { persistJson(STORAGE_KEYS.expenses, expenses); }, [expenses]);
+  useEffect(() => { persistJson(STORAGE_KEYS.income, income); }, [income]);
+  useEffect(() => { persistJson(CATEGORIES_STORAGE_KEY, categories); }, [categories]);
+  useEffect(() => { persistJson(STORAGE_KEYS.accounts, accounts); }, [accounts]);
+  useEffect(() => { persistJson(STORAGE_KEYS.budgets, budgets); }, [budgets]);
+  useEffect(() => { persistJson(STORAGE_KEYS.goals, goals); }, [goals]);
+  useEffect(() => { persistJson(STORAGE_KEYS.debts, debts); }, [debts]);
+  useEffect(() => { persistJson(STORAGE_KEYS.gamaeyas, gamaeyaList); }, [gamaeyaList]);
+  useEffect(() => { persistJson(STORAGE_KEYS.recurring, recurringExpenses); }, [recurringExpenses]);
   useEffect(() => { safeStorage.setItem(STORAGE_KEYS.currency, currency); }, [currency]);
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(() => {
     return safeStorage.getItem('masarifi_onboarding_completed') === 'true';
@@ -741,7 +749,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const achievements = useMemo<Achievement[]>(() => {
     try {
       const validExpenses = expenses.filter(
-        (e) => typeof e.date === 'string' && /^20\d{2}-\d{2}-\d{2}/.test(e.date)
+        (e) => Boolean(e) && typeof e.date === 'string' && /^20\d{2}-\d{2}-\d{2}/.test(e.date)
       );
       return evaluateAchievements({
         expenses: validExpenses,

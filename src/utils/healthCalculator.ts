@@ -1,6 +1,5 @@
-import { parseISO } from 'date-fns';
 import { Expense, Income, Budget, Account, Category, Goal, RecurringExpense } from '../types';
-import { getBudgetRange } from '../utils';
+import { getBudgetRange, safeParseISO } from '../utils';
 
 export interface HealthPillar {
   title: string;
@@ -86,13 +85,13 @@ export function calculateDetailedHealthReport({
   // 1. Current month expenses and income
   const monthExpenses = expenses.filter(e => {
     if (e.isTransfer) return false;
-    const d = parseISO(e.date);
+    const d = safeParseISO(e.date);
     return d >= monthStart && d <= monthEnd;
   });
 
   const monthIncome = income.filter(i => {
     if (i.isTransfer) return false;
-    const d = parseISO(i.date);
+    const d = safeParseISO(i.date);
     return d >= monthStart && d <= monthEnd;
   });
 

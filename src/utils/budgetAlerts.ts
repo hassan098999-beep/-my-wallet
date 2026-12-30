@@ -271,10 +271,12 @@ export function evaluateCategoryBudgetAlerts({
     if (period === 'weekly' && rollingBudgetEnabled && !overrideMonth) {
       const weeks: { start: Date; end: Date }[] = [];
       let curStart = new Date(monthStart);
-      while (curStart <= monthEnd) {
+      let weekGuard = 0;
+      while (curStart <= monthEnd && weekGuard < 10) {
         const curEnd = new Date(Math.min(monthEnd.getTime(), addDays(curStart, 6).getTime()));
         weeks.push({ start: curStart, end: curEnd });
         curStart = addDays(curEnd, 1);
+        weekGuard++;
       }
       const currentWeekIndex = weeks.findIndex(
         (w) => now >= startOfDay(w.start) && now <= endOfDay(w.end)

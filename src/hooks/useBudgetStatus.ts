@@ -99,10 +99,12 @@ export function useBudgetStatus(overrideMonth?: string) {
         // Calculate rolling adjustment from past weeks in the active month
         const weeks: { start: Date; end: Date }[] = [];
         let curStart = new Date(monthStart);
-        while (curStart <= monthEnd) {
+        let weekGuard = 0;
+        while (curStart <= monthEnd && weekGuard < 10) {
           const curEnd = new Date(Math.min(monthEnd.getTime(), addDays(curStart, 6).getTime()));
           weeks.push({ start: curStart, end: curEnd });
           curStart = addDays(curEnd, 1);
+          weekGuard++;
         }
 
         const currentWeekIndex = weeks.findIndex(w => today >= startOfDay(w.start) && today <= endOfDay(w.end));

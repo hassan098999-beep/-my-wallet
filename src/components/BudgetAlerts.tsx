@@ -199,7 +199,7 @@ export const BudgetAlerts = () => {
         </span>
       </div>
 
-      <AnimatePresence mode="popLayout">
+      <AnimatePresence>
         {/* Overall Limit Exceeded */}
         {isExceeded && (
           <motion.div

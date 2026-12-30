@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useAppContext } from '../store/AppContext';
 import { Expense, Category } from '../types';
-import { startOfDay, endOfDay, subDays, isWithinInterval, format, parseISO, startOfWeek, endOfWeek, subWeeks, startOfMonth, endOfMonth } from 'date-fns';
+import { startOfDay, subDays, startOfWeek, endOfWeek, subWeeks, startOfMonth } from 'date-fns';
+import { safeParseISO } from '../utils';
 
 export interface BehavioralInsight {
   id: string;
@@ -55,7 +56,9 @@ export const useBehavioralEngine = () => {
 
     validExpenses.forEach(e => {
       // استخدم createdAt للوقت الفعلي، وليس date الذي هو تاريخ فقط بدون ساعة
-      const hour = new Date(e.createdAt || e.date).getHours();
+      const rawTime = e.createdAt || e.date;
+      const parsedTime = rawTime ? new Date(rawTime) : new Date();
+      const hour = Number.isNaN(parsedTime.getTime()) ? 12 : parsedTime.getHours();
       if (hour >= 5 && hour < 12) timeSlots.morning += e.amount;
       else if (hour >= 12 && hour < 18) timeSlots.afternoon += e.amount;
       else if (hour >= 18 && hour < 22) timeSlots.evening += e.amount;
@@ -80,11 +83,17 @@ export const useBehavioralEngine = () => {
     }
 
     // 2. Category Projections (Real Cost Awareness)
+    const now = new Date();
+    const nowMs = now.getTime();
     const categoryTotals: Record<string, number> = {};
-    const last30Days = subDays(new Date(), 30);
+    const last30DaysMs = subDays(now, 30).getTime();
+    const inRange = (dateStr: string, startMs: number, endMs: number) => {
+      const ts = safeParseISO(dateStr).getTime();
+      return Number.isFinite(ts) && ts >= startMs && ts <= endMs;
+    };
     
     validExpenses
-      .filter(e => e.categoryId && isWithinInterval(parseISO(e.date), { start: last30Days, end: new Date() }))
+      .filter(e => e.categoryId && inRange(e.date, last30DaysMs, nowMs))
       .forEach(e => {
         categoryTotals[e.categoryId] = (categoryTotals[e.categoryId] || 0) + e.amount;
       });
@@ -105,9 +114,14 @@ export const useBehavioralEngine = () => {
     });
 
     // 3. Trend Prediction
-    const thisWeek = validExpenses.filter(e => isWithinInterval(parseISO(e.date), { start: startOfWeek(new Date()), end: new Date() }))
+    const thisWeekStartMs = startOfWeek(now).getTime();
+    const lastWeekStartMs = startOfWeek(subWeeks(now, 1)).getTime();
+    const lastWeekEndMs = endOfWeek(subWeeks(now, 1)).getTime();
+    const thisWeek = validExpenses
+      .filter(e => inRange(e.date, thisWeekStartMs, nowMs))
       .reduce((sum, e) => sum + e.amount, 0);
-    const lastWeek = validExpenses.filter(e => isWithinInterval(parseISO(e.date), { start: startOfWeek(subWeeks(new Date(), 1)), end: endOfWeek(subWeeks(new Date(), 1)) }))
+    const lastWeek = validExpenses
+      .filter(e => inRange(e.date, lastWeekStartMs, lastWeekEndMs))
       .reduce((sum, e) => sum + e.amount, 0);
 
     if (thisWeek > lastWeek && lastWeek > 0) {
@@ -124,7 +138,7 @@ export const useBehavioralEngine = () => {
     const otherCategory = categories.find(c => c.name === 'أخرى' || c.name === 'اخرى' || c.name === 'Other');
     if (otherCategory) {
       const otherTotal = validExpenses
-        .filter(e => e.categoryId === otherCategory.id && isWithinInterval(parseISO(e.date), { start: last30Days, end: new Date() }))
+        .filter(e => e.categoryId === otherCategory.id && inRange(e.date, last30DaysMs, nowMs))
         .reduce((sum, e) => sum + e.amount, 0);
       
       if (otherTotal > (dailyBudget * 30 * 0.1)) { // More than 10% of monthly budget
@@ -139,7 +153,8 @@ export const useBehavioralEngine = () => {
     }
 
     // 5. Large Single Expense Alert
-    const recentExpenses = validExpenses.filter(e => isWithinInterval(parseISO(e.date), { start: subDays(new Date(), 7), end: new Date() }));
+    const last7DaysMs = subDays(now, 7).getTime();
+    const recentExpenses = validExpenses.filter(e => inRange(e.date, last7DaysMs, nowMs));
     if (recentExpenses.length > 0) {
       const largestExpense = recentExpenses.reduce((max, e) => e.amount > max.amount ? e : max, recentExpenses[0]);
       if (largestExpense.amount > (dailyBudget * 30 * 0.2)) { // More than 20% of monthly budget
@@ -163,29 +178,38 @@ export const useBehavioralEngine = () => {
     const today = startOfDay(new Date());
     const monthStart = startOfMonth(new Date());
     
-    // Find the first activity date to avoid accumulating budget for days before the user started using the app
-    const allDates = [
-      ...expenses.filter(e => !e.isTransfer).map(e => parseISO(e.date).getTime()),
-      ...(income || []).filter(i => !i.isTransfer).map(i => parseISO(i.date).getTime())
-    ];
-    const firstActivityDate = allDates.length > 0 ? startOfDay(new Date(Math.min(...allDates))) : today;
+    // Find the first activity date without spread stack overflow or NaN timestamps
+    let minActivityTs = Infinity;
+    for (const e of expenses) {
+      if (e.isTransfer || !e.date) continue;
+      const ts = safeParseISO(e.date).getTime();
+      if (Number.isFinite(ts) && ts < minActivityTs) minActivityTs = ts;
+    }
+    for (const i of income || []) {
+      if (i.isTransfer || !i.date) continue;
+      const ts = safeParseISO(i.date).getTime();
+      if (Number.isFinite(ts) && ts < minActivityTs) minActivityTs = ts;
+    }
+    const firstActivityDate = Number.isFinite(minActivityTs) ? startOfDay(new Date(minActivityTs)) : today;
     
     // The accumulation should start from either the start of the month or the first activity date, whichever is later
     const accumulationStartDate = new Date(Math.max(monthStart.getTime(), firstActivityDate.getTime()));
     
     // Calculate total budget for the month so far (from accumulation start date)
-    const daysPassed = Math.floor((today.getTime() - accumulationStartDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    const daysPassed = Math.max(0, Math.floor((today.getTime() - accumulationStartDate.getTime()) / (1000 * 60 * 60 * 24)) + 1);
     const totalBudgetSoFar = dailyBudget * daysPassed;
     
     // Calculate total spent this month so far (excluding today)
     const yesterday = subDays(today, 1);
+    const accStartMs = accumulationStartDate.getTime();
+    const yesterdayMs = yesterday.getTime();
     let totalSpentThisMonth = 0;
-    if (accumulationStartDate <= yesterday) {
+    if (accStartMs <= yesterdayMs) {
       totalSpentThisMonth = expenses
         .filter(e => {
           if (e.isTransfer) return false;
-          const d = parseISO(e.date);
-          return isWithinInterval(d, { start: accumulationStartDate, end: yesterday });
+          const ts = safeParseISO(e.date).getTime();
+          return Number.isFinite(ts) && ts >= accStartMs && ts <= yesterdayMs;
         })
         .reduce((sum, e) => sum + e.amount, 0);
     }

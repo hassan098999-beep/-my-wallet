@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AlertTriangle, Zap, CheckCircle2, Wallet, Loader2 } from 'lucide-react';
-import { parseISO, format, differenceInCalendarDays } from 'date-fns';
+import { parseISO, isValid, format, differenceInCalendarDays } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { Link } from 'react-router-dom';
 import { useAppContext } from '../../store/AppContext';
@@ -19,11 +19,13 @@ export const UpcomingCommitmentsBanner: React.FC = () => {
   // Find bills due in <= 5 days or overdue
   const urgentBills = (recurringExpenses || [])
     .map((exp) => {
+      if (!exp || typeof exp.nextDate !== 'string' || !exp.nextDate) return null;
       const dueDate = parseISO(exp.nextDate);
+      if (!isValid(dueDate)) return null;
       const daysUntil = differenceInCalendarDays(dueDate, today);
       return { exp, dueDate, daysUntil };
     })
-    .filter((item) => item.daysUntil <= 5)
+    .filter((item): item is { exp: (typeof recurringExpenses)[number]; dueDate: Date; daysUntil: number } => item !== null && item.daysUntil <= 5)
     .sort((a, b) => a.daysUntil - b.daysUntil);
 
   if (urgentBills.length === 0) return null;

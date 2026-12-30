@@ -7,6 +7,7 @@ import OnboardingModal from './OnboardingModal';
 import LoadingScreen from './components/LoadingScreen';
 import PwaInstallPrompt from './components/PwaInstallPrompt';
 import LockScreen from './components/LockScreen';
+import ErrorBoundary from './components/ErrorBoundary';
 
 import Dashboard from './pages/Dashboard';
 
@@ -71,33 +72,35 @@ function AppContent() {
       <PwaInstallPrompt />
       <OnboardingModal />
       <Router>
-        <Suspense fallback={<LoadingScreen />}>
-          <Routes>
-            <Route path="/" element={<Layout />}>
-              <Route index element={<Dashboard />} />
-              <Route path="transactions" element={<Transactions />} />
-              <Route path="analytics" element={<Analytics />} />
-              <Route path="budget" element={<BudgetPage />} />
-              <Route path="budget/setup" element={<BudgetSetup />} />
-              <Route path="budget-setup" element={<Navigate to="/budget/setup" replace />} />
-              <Route path="recurring" element={<RecurringExpenses />} />
-              <Route path="calendar" element={<Navigate to="/recurring?tab=calendar" replace />} />
-              <Route path="debts" element={<Navigate to="/recurring?tab=debts" replace />} />
-              <Route path="income" element={<Navigate to="/transactions?tab=income" replace />} />
-              <Route path="savings" element={<SavingsPage />} />
-              <Route path="savings-indicators" element={<Navigate to="/financial-health" replace />} />
-              <Route path="financial-health" element={<FinancialHealthPage />} />
-              <Route path="monthly-report" element={<MonthlyReport />} />
-              <Route path="family" element={<Navigate to="/monthly-report" replace />} />
-              <Route path="categories" element={<Navigate to="/settings?tab=categories" replace />} />
-              <Route path="profile" element={<Navigate to="/settings?tab=profile" replace />} />
-              <Route path="settings" element={<Settings />} />
-              <Route path="assistant" element={<Assistant />} />
-              <Route path="share-add" element={<ShareAdd />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Route>
-          </Routes>
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={<LoadingScreen />}>
+            <Routes>
+              <Route path="/" element={<Layout />}>
+                <Route index element={<Dashboard />} />
+                <Route path="transactions" element={<Transactions />} />
+                <Route path="analytics" element={<Analytics />} />
+                <Route path="budget" element={<BudgetPage />} />
+                <Route path="budget/setup" element={<BudgetSetup />} />
+                <Route path="budget-setup" element={<Navigate to="/budget/setup" replace />} />
+                <Route path="recurring" element={<RecurringExpenses />} />
+                <Route path="calendar" element={<Navigate to="/recurring?tab=calendar" replace />} />
+                <Route path="debts" element={<Navigate to="/recurring?tab=debts" replace />} />
+                <Route path="income" element={<Navigate to="/transactions?tab=income" replace />} />
+                <Route path="savings" element={<SavingsPage />} />
+                <Route path="savings-indicators" element={<Navigate to="/financial-health" replace />} />
+                <Route path="financial-health" element={<FinancialHealthPage />} />
+                <Route path="monthly-report" element={<MonthlyReport />} />
+                <Route path="family" element={<Navigate to="/monthly-report" replace />} />
+                <Route path="categories" element={<Navigate to="/settings?tab=categories" replace />} />
+                <Route path="profile" element={<Navigate to="/settings?tab=profile" replace />} />
+                <Route path="settings" element={<Settings />} />
+                <Route path="assistant" element={<Assistant />} />
+                <Route path="share-add" element={<ShareAdd />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Route>
+            </Routes>
+          </Suspense>
+        </ErrorBoundary>
       </Router>
     </>
   );
@@ -114,21 +117,23 @@ export default function App() {
   }, []);
 
   return (
-    <AppProvider>
-      <Toaster position="top-center" toastOptions={{
-        duration: 3000,
-        success: { duration: 3000 },
-        error: { duration: 3000 },
-        className: 'font-tajawal font-bold',
-        style: {
-          background: '#333',
-          color: '#fff',
-          borderRadius: '1rem',
-          pointerEvents: 'none',
-        }
-      }} />
-      
-      <AppContent />
-    </AppProvider>
+    <ErrorBoundary>
+      <AppProvider>
+        <Toaster position="top-center" toastOptions={{
+          duration: 3000,
+          success: { duration: 3000 },
+          error: { duration: 3000 },
+          className: 'font-tajawal font-bold',
+          style: {
+            background: '#333',
+            color: '#fff',
+            borderRadius: '1rem',
+            pointerEvents: 'none',
+          }
+        }} />
+        
+        <AppContent />
+      </AppProvider>
+    </ErrorBoundary>
   );
 }

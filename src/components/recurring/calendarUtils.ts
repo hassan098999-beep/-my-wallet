@@ -79,7 +79,11 @@ export function getRecurringOccurrencesInMonth(
       const diffDays = Math.ceil((monthStart.getTime() - cursor.getTime()) / (24 * 60 * 60 * 1000));
       const weeksToSkip = Math.floor(diffDays / 7);
       cursor = addDays(cursor, weeksToSkip * 7);
-      while (cursor < monthStart) cursor = addDays(cursor, 7);
+      let skipGuard = 0;
+      while (cursor < monthStart && skipGuard < 10) {
+        cursor = addDays(cursor, 7);
+        skipGuard += 1;
+      }
     }
     let guard = 0;
     while (cursor <= monthEnd && guard < 6) {
